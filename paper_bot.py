@@ -291,6 +291,14 @@ def main():
     reset = '--reset' in sys.argv
     s = load_state(p, reset)
     extra.apply_settings(s, p)
+    if not s.get('take24_stop12_fatto'):  # richiesta: take profit +24%, stop loss -12%
+        s.setdefault('impostazioni', {}).update(take_profit=0.24, stop_loss=0.12)
+        p.update(take_profit=0.24, stop_loss=0.12)
+        s['take24_stop12_fatto'] = True
+        save_state(s)
+        log('Nuove soglie: take profit +24%, stop loss -12%.')
+        notify('[SIMULAZIONE] Nuove soglie: take profit +24%, stop loss -12% (sul capitale, leva 3x). '
+               'Valgono anche per ZEC, SUI e DOT gia\' aperte. Per cambiarle: /imposta')
     if not s.get('deposito_500_fatto') and s.get('start_capital') == 100:  # richiesta: passare a 500 EUR virtuali
         extra.deposit(s, 400)
         s['deposito_500_fatto'] = True
