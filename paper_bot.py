@@ -10,7 +10,6 @@ Uso:
 
 Notifiche Telegram (facoltative): copia .env.example in .env e inserisci token e chat id.
 """
-import html
 import json
 import os
 import sys
@@ -21,6 +20,7 @@ from datetime import datetime
 from pathlib import Path
 
 import comandi
+import dashboard
 import extra
 import kraken
 import previsioni
@@ -215,7 +215,7 @@ def check_entries(s, p):
         cs = kraken.candles(asset, p['interval_minutes'])
         i = len(cs) - 1
         res = entry_check(indicators(cs), i, p)
-        s['checks'][asset] = dict(res, t=cs[i]['t'], price=cs[i]['c'])
+        s['checks'][asset] = dict(res, t=cs[i]['t'], price=cs[i]['c'], spark=[round(c['c'], 8) for c in cs[-48:]])
         fresh = cs[i]['t'] > s['last_seen'].get(asset, 0)
         s['last_seen'][asset] = cs[i]['t']
         if not (fresh and res['ok']) or find_position(s, asset):
@@ -260,110 +260,9 @@ def step(s, p):
 
 # ---------- dashboard ----------
 
-def svg_chart(points):
-    if len(points) < 2:
-        return '<p class="muted">Il grafico compare dopo qualche controllo.</p>'
-    w, h, pad = 760, 240, 30
-    ts = [x[0] for x in points]
-    vals = [v for x in points for v in x[1:]]
-    lo, hi = min(vals), max(vals)
-    if hi - lo < 1:
-        lo, hi = lo - 0.5, hi + 0.5
-    def xy(t, v):
-        x = pad + (t - ts[0]) / max(ts[-1] - ts[0], 1) * (w - 2 * pad)
-        return f'{x:.1f},{h - pad - (v - lo) / (hi - lo) * (h - 2 * pad):.1f}'
-    bot = ' '.join(xy(x[0], x[1]) for x in points)
-    btc = ' '.join(xy(x[0], x[2]) for x in points)
-    return (f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="Andamento del capitale">'
-            f'<text x="{pad}" y="16" class="axis">{hi:.2f} EUR</text>'
-            f'<text x="{pad}" y="{h - 8}" class="axis">{lo:.2f} EUR</text>'
-            f'<polyline points="{btc}" class="line-btc"/><polyline points="{bot}" class="line-bot"/></svg>')
-
-
-def forecast_html(s):
-    fs = s.get('previsioni', [])
-    if not fs:
-        return '<p class="muted">Le previsioni compaiono entro 2 ore.</p>'
-    last_t = max(f['t'] for f in fs)
-    fp = previsioni.fmt_price
-    rows = ''.join(
-        f'<tr><td>{f["asset"]}</td><td>{fp(f["price"])}</td>'
-        f'<td class="{"ok" if f["trend"] == "rialzo" else "bad" if f["trend"] == "ribasso" else "muted"}">'
-        f'{f["trend"]} ({abs(f["score"]) * 100:.0f}%)</td>'
-        f'<td>{fp(f["r68"][0])} – {fp(f["r68"][1])}</td><td>{fp(f["r95"][0])} – {fp(f["r95"][1])}</td></tr>'
-        for f in fs if f['t'] == last_t)
-    card = previsioni.scorecard(fs)
-    card_html = (f'<p>Pagella su {card["n"]} previsioni verificate: forchetta 68% presa '
-                 f'<b>{card["in68"] * 100:.0f}%</b> (atteso 68%), forchetta 95% presa <b>{card["in95"] * 100:.0f}%</b> '
-                 f'(atteso 95%), tendenza giusta <b>{card["trend"] * 100:.0f}%</b> (a caso ~33%).</p>'
-                 if card else '<p class="muted">Pagella: la prima verifica arriva 24 ore dopo la prima previsione.</p>')
-    return (f'<div class="muted">Fatte il {fmt_t(last_t)}, valide per 24 ore. Teoriche, non guidano il bot.</div>'
-            f'<table><tr><th>Moneta</th><th>Prezzo EUR</th><th>Tendenza (fiducia)</th><th>Forchetta 68%</th>'
-            f'<th>Forchetta 95%</th></tr>{rows}</table>{card_html}')
-
-
 def write_dashboard(s, p):
-    eq = equity(s, p)
-    trades = s['trades']
-    wins = sum(t['pnl'] > 0 for t in trades)
-    btc_hold = s['equity'][-1][2] if s['equity'] else s['start_capital']
-    pos_rows = ''.join(
-        f'<tr><td>{x["asset"]}{" (tua)" if x.get("manual") else ""}</td><td>{fmt_t(x["t"])}</td>'
-        f'<td>{x["margin"]:.2f}</td><td>{fp(x["entry"])}</td><td>{fp(x["last_price"])}</td>'
-        f'<td class="{"ok" if position_value(x, p) >= x["margin"] else "bad"}">{position_value(x, p) - x["margin"]:+.2f}</td></tr>'
-        for x in s['positions'])
-    pos_html = (f'<div class="scroll"><table><tr><th>Moneta</th><th>Comprata</th><th>Investiti EUR</th><th>Prezzo in</th>'
-                f'<th>Prezzo ora</th><th>EUR</th></tr>{pos_rows}</table></div>'
-                f'<div class="muted">Capitale libero: {s["capital"]:.2f} EUR</div>'
-                if s['positions'] else 'Nessuna posizione aperta: il bot aspetta un segnale.')
-    yes = '<span class="ok">si</span>'
-    no = '<span class="muted">no</span>'
-    rows_checks = ''.join(
-        f'<tr><td>{a}</td><td>{c["price"]:,.2f}</td><td>{(c["rsi"] or 0):.0f} {yes if c["rsi_ok"] else no}</td>'
-        f'<td>{yes if c["cross_ok"] else no}</td><td>x{(c["vol_ratio"] or 0):.2f} {yes if c["vol_ok"] else no}</td></tr>'
-        for a, c in s['checks'].items())
-    rows_trades = ''.join(
-        f'<tr><td>{fmt_t(t["t_in"])}</td><td>{fmt_t(t["t_out"])}</td>'
-        f'<td>{t["asset"]}{" (tua)" if t.get("manual") else ""}</td>'
-        f'<td>{t["entry"]:,.2f}</td><td>{t["exit"]:,.2f}</td><td>{html.escape(t["why"])}</td>'
-        f'<td class="{"ok" if t["pnl"] > 0 else "bad"}">{t["pnl"]:+.2f}</td></tr>'
-        for t in reversed(trades)) or '<tr><td colspan="7" class="muted">Ancora nessuna operazione.</td></tr>'
-    page = f"""<!doctype html><html lang="it"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="refresh" content="60">
-<title>Bot simulato</title><style>
-:root{{--bg:#f6f5f2;--card:#fff;--fg:#1d1d1b;--muted:#77756f;--line:#e3e1dc;--ok:#1f7a4d;--bad:#b3261e;--bot:#3b5bdb;--btc:#c08a00}}
-@media (prefers-color-scheme:dark){{:root{{--bg:#151514;--card:#1f1f1d;--fg:#ecebe7;--muted:#9a978f;--line:#33322f;--ok:#4cc38a;--bad:#ff6b5f;--bot:#7c9bff;--btc:#e0b034}}}}
-body{{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,Segoe UI,sans-serif}}
-main{{max-width:860px;margin:0 auto;padding:24px 16px}}h1{{font-size:22px;margin:0 0 4px}}
-.banner{{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--btc);padding:8px 12px;border-radius:8px;margin:12px 0}}
-.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:16px 0}}
-.card{{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}}
-.big{{font-size:22px;font-weight:600}}.muted{{color:var(--muted)}}.ok{{color:var(--ok)}}.bad{{color:var(--bad)}}
-table{{width:100%;border-collapse:collapse;font-size:14px}}td,th{{padding:6px;border-bottom:1px solid var(--line);text-align:left}}
-.scroll{{overflow-x:auto}}svg{{width:100%;height:auto}}.axis{{fill:var(--muted);font-size:11px}}
-.line-bot{{fill:none;stroke:var(--bot);stroke-width:2.5}}.line-btc{{fill:none;stroke:var(--btc);stroke-width:2;stroke-dasharray:5 4}}
-.key{{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:4px}}
-</style></head><body><main>
-<h1>Bot di trading simulato</h1>
-<div class="muted">Avviato il {fmt_t(s['start'])} · ultimo controllo {datetime.now():%d/%m %H:%M} · candele da {p['interval_minutes']} min · leva {p['leverage']}x · take profit {p['take_profit'] * 100:g}% · stop loss {p['stop_loss'] * 100:g}%</div>
-<div class="banner">SIMULAZIONE: soldi virtuali, prezzi reali di Kraken. Nessun ordine vero.{' <b>Bot in PAUSA: non compra da solo.</b>' if s.get('pausa') else ''}</div>
-<div class="grid">
-<div class="card"><div class="muted">Capitale virtuale</div><div class="big">{eq:.2f} EUR</div></div>
-<div class="card"><div class="muted">Risultato</div><div class="big {'ok' if eq >= s['start_capital'] else 'bad'}">{eq - s['start_capital']:+.2f} EUR</div></div>
-<div class="card"><div class="muted">Se avessi tenuto BTC</div><div class="big">{btc_hold:.2f} EUR</div></div>
-<div class="card"><div class="muted">Operazioni</div><div class="big">{len(trades)}</div><div class="muted">vincenti {wins}, perdenti {len(trades) - wins}</div></div>
-</div>
-<div class="card"><b>Andamento</b> <span class="muted"><span class="key" style="background:var(--bot)"></span>bot
-<span class="key" style="background:var(--btc)"></span>tenere BTC</span>{svg_chart(s['equity'])}</div>
-<div class="card" style="margin-top:10px"><b>Posizioni aperte</b><br>{pos_html}</div>
-<div class="card scroll" style="margin-top:10px"><b>Condizioni d'ingresso (ultima candela chiusa)</b>
-<table><tr><th>Moneta</th><th>Prezzo EUR</th><th>RSI &lt; {p['rsi_max']}</th><th>Incrocio MACD</th><th>Volume &gt; x{1 + p['vol_boost']:.2f}</th></tr>{rows_checks}</table>
-<div class="muted">Il bot compra quando almeno {p['min_conditions']} condizioni su 3 sono vere.</div></div>
-<div class="card scroll" style="margin-top:10px"><b>Previsioni teoriche a 24 ore</b>{forecast_html(s)}</div>
-<div class="card scroll" style="margin-top:10px"><b>Storico operazioni</b>
-<table><tr><th>Entrata</th><th>Uscita</th><th>Moneta</th><th>Prezzo in</th><th>Prezzo out</th><th>Motivo</th><th>EUR</th></tr>{rows_trades}</table></div>
-</main></body></html>"""
-    DASHBOARD.write_text(page, encoding='utf-8')
+    """Pagina per il telefono: vedi dashboard.py."""
+    DASHBOARD.write_text(dashboard.render(s, p, sys.modules[__name__], extra), encoding='utf-8')
 
 
 def listen(s, p, seconds):

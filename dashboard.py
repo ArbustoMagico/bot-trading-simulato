@@ -1,0 +1,313 @@
+"""Pagina web della dashboard (pensata per il telefono). Solo HTML e CSS, niente JavaScript."""
+import html
+from datetime import datetime
+
+import previsioni
+
+
+def esc(x):
+    return html.escape(str(x))
+
+
+def fmt_t(t):
+    return datetime.fromtimestamp(t).strftime('%d/%m %H:%M')
+
+
+def signed(x, dec=2):
+    return f'{x:+.{dec}f}'.replace('-', '−')
+
+
+def cls(x):
+    return 'up' if x > 0 else 'down' if x < 0 else 'flat'
+
+
+# ---------- grafici SVG ----------
+
+def spark(values, w=120, h=36, trend=None):
+    if not values or len(values) < 2:
+        return ''
+    lo, hi = min(values), max(values)
+    rng = hi - lo or 1
+    pts = [(i / (len(values) - 1) * w, h - 3 - (v - lo) / rng * (h - 6)) for i, v in enumerate(values)]
+    line = ' '.join(f'{x:.1f},{y:.1f}' for x, y in pts)
+    area = f'0,{h} {line} {w},{h}'
+    c = cls(values[-1] - values[0] if trend is None else trend)
+    return (f'<svg class="spark {c}" viewBox="0 0 {w} {h}" preserveAspectRatio="none" aria-hidden="true">'
+            f'<polygon points="{area}" class="area"/><polyline points="{line}"/></svg>')
+
+
+def equity_svg(points, start_capital):
+    if len(points) < 2:
+        return '<p class="muted small">Il grafico compare dopo qualche controllo.</p>'
+    w, h, top, bottom, left = 640, 220, 14, 26, 4
+    ts = [x[0] for x in points]
+    vals = [v for x in points for v in x[1:3]] + [start_capital]
+    lo, hi = min(vals), max(vals)
+    pad = max((hi - lo) * 0.08, 0.3)
+    lo, hi = lo - pad, hi + pad
+    t0, t1 = ts[0], max(ts[-1], ts[0] + 1)
+
+    def xy(t, v):
+        return (left + (t - t0) / (t1 - t0) * (w - 2 * left), top + (hi - v) / (hi - lo) * (h - top - bottom))
+
+    def line(idx):
+        return ' '.join('%.1f,%.1f' % xy(x[0], x[idx]) for x in points)
+
+    bot = line(1)
+    x_end, y_end = xy(points[-1][0], points[-1][1])
+    _, y_base = xy(t0, start_capital)
+    area = f'{left:.1f},{y_base:.1f} {bot} {x_end:.1f},{y_base:.1f}'
+    span = t1 - t0
+    fmt = '%H:%M' if span <= 36 * 3600 else '%d/%m'
+    labels = ''.join(
+        f'<text x="{xy(t, lo)[0]:.0f}" y="{h - 6}" text-anchor="{a}" class="axis">'
+        f'{datetime.fromtimestamp(t).strftime(fmt)}</text>'
+        for t, a in ((t0, 'start'), (t0 + span / 2, 'middle'), (t1, 'end')))
+    return (f'<svg viewBox="0 0 {w} {h}" class="equity" role="img" aria-label="Andamento del capitale">'
+            f'<line x1="0" x2="{w}" y1="{y_base:.1f}" y2="{y_base:.1f}" class="base"/>'
+            f'<text x="{w - 4}" y="{y_base - 5:.1f}" text-anchor="end" class="axis">partenza {start_capital:.0f} EUR</text>'
+            f'<polygon points="{area}" class="eq-area"/>'
+            f'<polyline points="{line(2)}" class="eq-btc"/><polyline points="{bot}" class="eq-bot"/>'
+            f'<circle cx="{x_end:.1f}" cy="{y_end:.1f}" r="4" class="eq-dot"/>{labels}</svg>')
+
+
+def equity_tabs(s):
+    pts = s['equity']
+    now_t = pts[-1][0] if pts else 0
+    ranges = [('r24', '24 ore', 86400), ('r7', '7 giorni', 7 * 86400), ('rall', 'Tutto', None)]
+    inputs, tabs, panels = '', '', ''
+    for i, (rid, label, sec) in enumerate(ranges):
+        sel = [x for x in pts if sec is None or x[0] >= now_t - sec]
+        inputs += f'<input type="radio" name="range" id="{rid}"{" checked" if i == 0 else ""}>'
+        tabs += f'<label for="{rid}">{label}</label>'
+        if len(sel) >= 2:
+            d = sel[-1][1] - sel[0][1]
+            dbtc = sel[-1][2] - sel[0][2]
+            note = (f'<div class="small muted">Nel periodo: bot <b class="{cls(d)}">{signed(d)} EUR</b> · '
+                    f'tenere BTC <b class="{cls(dbtc)}">{signed(dbtc)} EUR</b></div>')
+        else:
+            note = ''
+        panels += f'<div class="panel p-{rid}">{equity_svg(sel, s["start_capital"])}{note}</div>'
+    return f'{inputs}<div class="tabs" role="tablist">{tabs}</div>{panels}'
+
+
+# ---------- pezzi della pagina ----------
+
+def coin_card(asset, s, p, bot, extra):
+    c = s.get('checks', {}).get(asset, {})
+    hist = s.get('storia_prezzi', {}).get(asset)
+    price = hist[-1][1] if hist else c.get('price')
+    pos = bot.find_position(s, asset)
+    if pos:
+        price = pos['last_price']
+    closes = c.get('spark') or []
+    ch24 = (price / closes[-25] - 1) * 100 if price and len(closes) >= 25 else None
+    head = (f'<div class="coin-head"><div><div class="coin-name">{esc(asset)}</div>'
+            f'<div class="coin-price">{bot.fp(price) if price else "–"} <span class="unit">EUR</span></div></div>'
+            f'<div class="coin-right">{spark(closes, trend=ch24)}'
+            + (f'<span class="badge {cls(ch24)}">{signed(ch24, 1)}% 24h</span>' if ch24 is not None else '')
+            + '</div></div>')
+    body = ''
+    if pos:
+        from strategy import exit_prices
+        tp, _ = exit_prices(pos['entry'], p)
+        sl = extra.stop_level(pos, p)
+        gain = bot.position_value(pos, p) - pos['margin']
+        frac = max(0.0, min(1.0, (price - sl) / (tp - sl))) if tp > sl else 0.5
+        entry_frac = max(0.0, min(1.0, (pos['entry'] - sl) / (tp - sl))) if tp > sl else 0.5
+        who = 'tua' if pos.get('manual') else 'del bot'
+        body = (f'<div class="pos"><div class="pos-row"><span>Posizione {who} · {pos["margin"]:.2f} EUR '
+                f'a {bot.fp(pos["entry"])}</span><b class="{cls(gain)}">{signed(gain)} EUR</b></div>'
+                f'<div class="bar" aria-label="Prezzo tra stop loss e take profit">'
+                f'<div class="bar-fill" style="width:{frac * 100:.1f}%"></div>'
+                f'<div class="bar-entry" style="left:{entry_frac * 100:.1f}%"></div>'
+                f'<div class="bar-now" style="left:{frac * 100:.1f}%"></div></div>'
+                f'<div class="bar-labels"><span>stop {bot.fp(sl)}</span><span>take {bot.fp(tp)}</span></div></div>')
+    if c:
+        dots = ''.join(f'<span class="dot {"on" if c.get(k) else ""}" title="{t}"></span>'
+                       for k, t in (('rsi_ok', 'RSI'), ('cross_ok', 'MACD'), ('vol_ok', 'Volume')))
+        n = sum(bool(c.get(k)) for k in ('rsi_ok', 'cross_ok', 'vol_ok'))
+        body += (f'<div class="conds">{dots}<span class="small muted">{n} su 3 condizioni d\'acquisto · '
+                 f'RSI {(c.get("rsi") or 0):.0f} · volume x{(c.get("vol_ratio") or 0):.2f}</span></div>')
+    return f'<article class="card coin">{head}{body}</article>'
+
+
+def forecasts(s):
+    fs = s.get('previsioni', [])
+    if not fs:
+        return '<p class="muted small">Le previsioni compaiono entro 2 ore.</p>'
+    last_t = max(f['t'] for f in fs)
+    fp = previsioni.fmt_price
+    arrow = {'rialzo': '↗', 'ribasso': '↘', 'laterale': '→'}
+    kind = {'rialzo': 'up', 'ribasso': 'down', 'laterale': 'flat'}
+    rows = ''.join(
+        f'<div class="fc"><span class="fc-coin">{esc(f["asset"])}</span>'
+        f'<span class="fc-trend {kind[f["trend"]]}">{arrow[f["trend"]]} {f["trend"]} '
+        f'<small>{abs(f["score"]) * 100:.0f}%</small></span>'
+        f'<span class="fc-range">{fp(f["r68"][0])} – {fp(f["r68"][1])}</span></div>'
+        for f in fs if f['t'] == last_t)
+    card = previsioni.scorecard(fs)
+    score = (f'<p class="small">Pagella su {card["n"]}: tendenza giusta <b>{card["trend"] * 100:.0f}%</b> '
+             f'(a caso ~33%), forchetta 68% presa <b>{card["in68"] * 100:.0f}%</b>.</p>' if card else
+             '<p class="small muted">Pagella: i primi voti arrivano 24 ore dopo la prima previsione.</p>')
+    return (f'<p class="small muted">Fatte il {fmt_t(last_t)} · dove dovrebbe stare il prezzo tra 24 ore '
+            f'(forchetta 68%) · teoriche, non guidano il bot</p>{rows}{score}')
+
+
+def history(s, bot):
+    trades = s['trades']
+    if not trades:
+        return '<p class="muted small">Ancora nessuna operazione chiusa.</p>'
+    items = ''.join(
+        f'<li><div><b>{esc(t["asset"])}</b> <span class="muted small">{"tua" if t.get("manual") else "bot"} · '
+        f'{esc(t["why"])}</span><div class="small muted">{fmt_t(t["t_in"])} → {fmt_t(t["t_out"])} · '
+        f'{bot.fp(t["entry"])} → {bot.fp(t["exit"])}</div></div>'
+        f'<b class="{cls(t["pnl"])}">{signed(t["pnl"])}</b></li>'
+        for t in reversed(trades[-30:]))
+    return f'<ul class="trades">{items}</ul>'
+
+
+CSS = """
+:root{--bg:#f5f4f0;--card:#fff;--fg:#1b1b19;--muted:#6f6d66;--line:#e4e2dc;--soft:#efeee9;
+--up:#16794a;--down:#c0352b;--bot:#3656d6;--btc:#b98200;--accent:#3656d6}
+@media (prefers-color-scheme:dark){:root{--bg:#121211;--card:#1c1c1a;--fg:#ecebe6;--muted:#9b988f;--line:#2e2d2a;
+--soft:#252522;--up:#45c486;--down:#ff6d61;--bot:#7d98ff;--btc:#e5b43a;--accent:#7d98ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+-webkit-text-size-adjust:100%}
+main{max-width:760px;margin:0 auto;padding:16px 16px 40px}
+h1{font-size:17px;margin:0;font-weight:650}h2{font-size:14px;margin:0 0 10px;font-weight:650;
+text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+section{margin-top:22px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chip{font-size:12px;padding:3px 9px;border-radius:99px;background:var(--soft);color:var(--muted);white-space:nowrap}
+.chip.sim{background:color-mix(in srgb,var(--btc) 18%,transparent);color:var(--fg)}
+.chip.warn{background:color-mix(in srgb,var(--down) 16%,transparent);color:var(--down)}
+.chip.ok{background:color-mix(in srgb,var(--up) 15%,transparent);color:var(--up)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.hero{margin-top:14px}
+.hero-label{font-size:13px;color:var(--muted)}
+.hero-value{font-size:38px;font-weight:700;letter-spacing:-.02em;line-height:1.1;font-variant-numeric:tabular-nums}
+.hero-value .unit{font-size:18px;font-weight:600;color:var(--muted)}
+.hero-delta{font-size:16px;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.stat{background:var(--soft);border-radius:10px;padding:8px 10px}
+.stat .k{font-size:12px;color:var(--muted)}.stat .v{font-weight:650;font-variant-numeric:tabular-nums}
+.up{color:var(--up)}.down{color:var(--down)}.flat{color:var(--muted)}.muted{color:var(--muted)}.small{font-size:13px}
+input[name=range]{position:absolute;opacity:0;pointer-events:none}
+.tabs{display:flex;gap:4px;background:var(--soft);padding:3px;border-radius:10px;margin-bottom:10px}
+.tabs label{flex:1;text-align:center;padding:6px 0;border-radius:8px;font-size:13px;cursor:pointer;color:var(--muted)}
+.panel{display:none}
+#r24:checked~.tabs label[for=r24],#r7:checked~.tabs label[for=r7],#rall:checked~.tabs label[for=rall]
+{background:var(--card);color:var(--fg);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+#r24:checked~.p-r24,#r7:checked~.p-r7,#rall:checked~.p-rall{display:block}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-bottom:6px}
+.key{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+svg.equity{width:100%;height:auto;display:block}
+.eq-bot{fill:none;stroke:var(--bot);stroke-width:2.5;stroke-linejoin:round}
+.eq-area{fill:var(--bot);opacity:.08}.eq-dot{fill:var(--bot)}
+.eq-btc{fill:none;stroke:var(--btc);stroke-width:1.8;stroke-dasharray:5 4}
+.base{stroke:var(--line);stroke-width:1}.axis{fill:var(--muted);font-size:12px}
+.coins{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+.coin-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.coin-name{font-weight:700;font-size:16px}
+.coin-price{font-size:20px;font-weight:650;font-variant-numeric:tabular-nums}
+.coin-price .unit{font-size:12px;color:var(--muted);font-weight:500}
+.coin-right{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+svg.spark{width:110px;height:34px;display:block}
+.spark polyline{fill:none;stroke-width:1.8;stroke:currentColor;vector-effect:non-scaling-stroke}
+.spark .area{fill:currentColor;opacity:.1;stroke:none}
+.badge{font-size:12px;font-weight:600;padding:1px 7px;border-radius:99px;background:var(--soft);font-variant-numeric:tabular-nums}
+.pos{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.pos-row{display:flex;justify-content:space-between;gap:8px;font-size:13px}
+.bar{position:relative;height:8px;border-radius:99px;margin:10px 0 4px;
+background:linear-gradient(90deg,color-mix(in srgb,var(--down) 30%,transparent),var(--soft) 45%,var(--soft) 55%,color-mix(in srgb,var(--up) 30%,transparent))}
+.bar-fill{display:none}
+.bar-entry{position:absolute;top:-3px;width:2px;height:14px;background:var(--muted);border-radius:1px}
+.bar-now{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;
+background:var(--fg);border:3px solid var(--card)}
+.bar-labels{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.conds{display:flex;align-items:center;gap:5px;margin-top:10px;flex-wrap:wrap}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--line)}.dot.on{background:var(--up)}
+.conds .small{margin-left:4px}
+.fc{display:grid;grid-template-columns:56px 1fr auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.fc:last-of-type{border-bottom:0}.fc-coin{font-weight:650}
+.fc-trend small{color:var(--muted)}.fc-range{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px}
+.trades{list-style:none;margin:0;padding:0}
+.trades li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.trades li:last-child{border-bottom:0}
+.trades b{font-variant-numeric:tabular-nums}
+dl.settings{display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin:0;font-size:14px}
+dl.settings dt{color:var(--muted)}dl.settings dd{margin:0;font-weight:600;text-align:right}
+footer{margin-top:24px;font-size:12px;color:var(--muted);text-align:center}
+@media (max-width:420px){.hero-value{font-size:34px}.stats{grid-template-columns:repeat(3,1fr)}.stat{padding:7px 8px}}
+"""
+
+
+def render(s, p, bot, extra):
+    eq = bot.equity(s, p)
+    start = s['start_capital']
+    delta = eq - start
+    btc = s['equity'][-1][2] if s['equity'] else start
+    invested = sum(x['margin'] for x in s['positions'])
+    trades = s['trades']
+    wins = sum(t['pnl'] > 0 for t in trades)
+    chips = ['<span class="chip sim">Simulazione · soldi virtuali</span>']
+    chips.append('<span class="chip warn">In pausa: non compra da solo</span>' if s.get('pausa') else
+                 '<span class="chip ok">Attivo</span>')
+    if not bot.trading_time(p):
+        chips.append(f'<span class="chip">Notte: compra dalle {p["trading_hours"][0]}</span>')
+    chips.append(f'<span class="chip">Aggiornato {datetime.now():%d/%m %H:%M}</span>')
+    assets = list(p['assets']) + [x['asset'] for x in s['positions'] if x['asset'] not in p['assets']]
+    held = [a for a in assets if bot.find_position(s, a)]
+    order = held + [a for a in assets if a not in held]
+    cards = ''.join(coin_card(a, s, p, bot, extra) for a in order)
+    tr = p.get('trailing_stop', 0)
+    alerts = s.get('avvisi', [])
+    alerts_html = ''.join(f'<dt>Avviso {esc(a["asset"])}</dt><dd>{"sopra" if a["up"] else "sotto"} '
+                          f'{bot.fp(a["price"])}</dd>' for a in alerts)
+    return f"""<!doctype html><html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="refresh" content="120">
+<meta name="theme-color" content="#3656d6"><title>Bot simulato</title><style>{CSS}</style></head><body><main>
+<div class="top"><h1>Bot di trading simulato</h1></div>
+<div class="chips">{''.join(chips)}</div>
+
+<div class="card hero">
+<div class="hero-label">Capitale virtuale</div>
+<div class="hero-value">{eq:.2f} <span class="unit">EUR</span></div>
+<div class="hero-delta {cls(delta)}">{signed(delta)} EUR ({signed(delta / start * 100, 1)}%) dall'inizio</div>
+<div class="stats">
+<div class="stat"><div class="k">Libero</div><div class="v">{s['capital']:.2f}</div></div>
+<div class="stat"><div class="k">Investito</div><div class="v">{invested:.2f}</div></div>
+<div class="stat"><div class="k">Con BTC</div><div class="v {cls(btc - start)}">{btc:.2f}</div></div>
+</div>
+<p class="small muted" style="margin:10px 0 0">Operazioni chiuse: {len(trades)} · vincenti {wins} · perdenti {len(trades) - wins}
+· partito il {fmt_t(s['start'])} con {start:.0f} EUR</p>
+</div>
+
+<section><h2>Andamento</h2><div class="card">
+<div class="legend"><span><span class="key" style="background:var(--bot)"></span>bot</span>
+<span><span class="key" style="background:var(--btc)"></span>se avessi tenuto Bitcoin</span></div>
+{equity_tabs(s)}</div></section>
+
+<section><h2>Monete</h2><div class="coins">{cards}</div>
+<p class="small muted">Mini-grafico: ultime 48 ore. Barra: dove si trova il prezzo tra stop loss e take profit
+(il trattino è il prezzo d'acquisto). Pallini verdi: condizioni d'acquisto vere (ne servono {p['min_conditions']}).</p></section>
+
+<section><h2>Previsioni a 24 ore</h2><div class="card">{forecasts(s)}</div></section>
+
+<section><h2>Operazioni chiuse</h2><div class="card">{history(s, bot)}</div></section>
+
+<section><h2>Impostazioni</h2><div class="card"><dl class="settings">
+<dt>Take profit</dt><dd>+{p['take_profit'] * 100:g}%</dd>
+<dt>Stop loss</dt><dd>−{p['stop_loss'] * 100:g}%</dd>
+<dt>Trailing stop</dt><dd>{f"{tr * 100:g}%" if tr else "spento"}</dd>
+<dt>Leva</dt><dd>{p['leverage']}x</dd>
+<dt>Orario acquisti</dt><dd>{p['trading_hours'][0]}–{p['trading_hours'][1]}</dd>
+<dt>Avviso movimento forte</dt><dd>{p.get('movimento_forte', 0.05) * 100:g}% in 1 ora</dd>
+{alerts_html}</dl>
+<p class="small muted" style="margin:10px 0 0">Percentuali sul capitale investito. Si cambiano da Telegram con /imposta.</p></div></section>
+
+<footer>Prezzi reali di Kraken, operazioni simulate. Nessun ordine vero. La pagina si aggiorna da sola.</footer>
+</main></body></html>"""
