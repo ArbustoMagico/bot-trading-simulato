@@ -31,6 +31,18 @@ Tutto si cambia in `config.json` (per esempio `"leverage": 1` o `"min_conditions
 - **Previsioni: ogni 2 ore, giorno e notte.**
 - Si cambiano in `config.json`: `trading_hours` e `forecast_every_hours`.
 
+## Comandi su Telegram
+
+Scrivi al bot (sempre soldi virtuali):
+
+- `/compra ZEC` compra subito quella moneta con tutto il capitale virtuale (poi stop loss e take profit come al solito)
+- `/vendi` chiude subito l'operazione aperta
+- `/stato` capitale, operazione aperta e condizioni d'ingresso
+- `/aiuto` elenco dei comandi
+
+Su GitHub il bot legge i messaggi ogni 30 minuti: la risposta può arrivare in ritardo e il prezzo è quello del
+momento in cui legge il comando. Risponde solo alla tua chat. Le tue operazioni sono segnate come "(tua)" nella dashboard.
+
 ## Previsioni teoriche (ogni 2 ore)
 
 Solo didattiche: non guidano il bot e non sono consigli. Per ogni moneta, a 24 ore:

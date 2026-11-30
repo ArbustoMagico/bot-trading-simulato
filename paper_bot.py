@@ -18,6 +18,7 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
+import comandi
 import kraken
 import previsioni
 from strategy import close_trade, entry_check, exit_prices, indicators, load_config
@@ -108,23 +109,43 @@ def save_state(s):
 
 # ---------- logica ----------
 
+def fp(x):
+    return f'{x:,.4f}' if x < 1 else f'{x:,.2f}'
+
+
+def open_position(s, p, asset, price, manual=False):
+    """Apre l'operazione virtuale e restituisce il messaggio da inviare."""
+    s['position'] = dict(asset=asset, t=now(), entry=price, last_price=price, manual=manual)
+    tp, sl = exit_prices(price, p)
+    msg = (f'COMPRA {asset}{" (manuale)" if manual else ""} a {fp(price)} EUR con tutti i {s["capital"]:.2f} EUR, '
+           f'leva {p["leverage"]}x\nTake profit {fp(tp)} | Stop loss {fp(sl)}')
+    log(msg.replace('\n', ' | '))
+    return msg
+
+
+def close_position(s, p, price, why):
+    """Chiude l'operazione virtuale e restituisce il messaggio da inviare."""
+    pos = s['position']
+    hours = (now() - pos['t']) / 3600
+    new_cap, pnl, fees = close_trade(s['capital'], pos['entry'], price, hours, p)
+    s['trades'].append(dict(asset=pos['asset'], t_in=pos['t'], t_out=now(), entry=pos['entry'], exit=price,
+                            why=why, pnl=round(pnl, 4), fees=round(fees, 4), leverage=p['leverage'],
+                            manual=bool(pos.get('manual'))))
+    s['capital'], s['position'] = new_cap, None
+    msg = (f'VENDI {pos["asset"]} ({why}) a {fp(price)} EUR\n'
+           f'Risultato: {pnl:+.2f} EUR (commissioni {fees:.2f})\nCapitale virtuale: {new_cap:.2f} EUR')
+    log(msg.replace('\n', ' | '))
+    return msg
+
+
 def check_exit(s, p):
     pos = s['position']
     price = kraken.last_price(pos['asset'])
     tp, sl = exit_prices(pos['entry'], p)
     why = 'take profit' if price >= tp else 'stop loss' if price <= sl else None
     pos['last_price'] = price
-    if not why:
-        return
-    hours = (now() - pos['t']) / 3600
-    new_cap, pnl, fees = close_trade(s['capital'], pos['entry'], price, hours, p)
-    s['trades'].append(dict(asset=pos['asset'], t_in=pos['t'], t_out=now(), entry=pos['entry'], exit=price,
-                            why=why, pnl=round(pnl, 4), fees=round(fees, 4), leverage=p['leverage']))
-    s['capital'], s['position'] = new_cap, None
-    msg = (f'VENDI {pos["asset"]} ({why}) a {price:,.2f} EUR\n'
-           f'Risultato: {pnl:+.2f} EUR (commissioni {fees:.2f})\nCapitale virtuale: {new_cap:.2f} EUR')
-    log(msg.replace('\n', ' | '))
-    notify_trade(s, p, msg)
+    if why:
+        notify_trade(s, p, close_position(s, p, price, why))
 
 
 def check_entries(s, p):
@@ -139,13 +160,7 @@ def check_entries(s, p):
         if s['position'] is None and fresh and res['ok'] and s['capital'] > 0 and not trading_time(p):
             log(f'Segnale su {asset} ignorato: di notte il bot non compra.')
         elif s['position'] is None and fresh and res['ok'] and s['capital'] > 0:
-            price = kraken.last_price(asset)
-            s['position'] = dict(asset=asset, t=now(), entry=price, last_price=price)
-            tp, sl = exit_prices(price, p)
-            msg = (f'COMPRA {asset} a {price:,.2f} EUR con tutti i {s["capital"]:.2f} EUR, leva {p["leverage"]}x\n'
-                   f'Take profit {tp:,.2f} | Stop loss {sl:,.2f}')
-            log(msg.replace('\n', ' | '))
-            notify_trade(s, p, msg)
+            notify_trade(s, p, open_position(s, p, asset, kraken.last_price(asset)))
 
 
 def equity(s, p):
@@ -158,6 +173,10 @@ def equity(s, p):
 
 def step(s, p):
     flush_queue(s, p)
+    try:
+        comandi.process(s, p, sys.modules[__name__])
+    except Exception as exc:  # Telegram irraggiungibile: riprovo al prossimo controllo
+        log(f'Comandi Telegram non letti ({type(exc).__name__}: {exc}).')
     if s['position']:
         check_exit(s, p)
     check_entries(s, p)
@@ -231,7 +250,8 @@ def write_dashboard(s, p):
         f'<td>{yes if c["cross_ok"] else no}</td><td>x{(c["vol_ratio"] or 0):.2f} {yes if c["vol_ok"] else no}</td></tr>'
         for a, c in s['checks'].items())
     rows_trades = ''.join(
-        f'<tr><td>{fmt_t(t["t_in"])}</td><td>{fmt_t(t["t_out"])}</td><td>{t["asset"]}</td>'
+        f'<tr><td>{fmt_t(t["t_in"])}</td><td>{fmt_t(t["t_out"])}</td>'
+        f'<td>{t["asset"]}{" (tua)" if t.get("manual") else ""}</td>'
         f'<td>{t["entry"]:,.2f}</td><td>{t["exit"]:,.2f}</td><td>{html.escape(t["why"])}</td>'
         f'<td class="{"ok" if t["pnl"] > 0 else "bad"}">{t["pnl"]:+.2f}</td></tr>'
         for t in reversed(trades)) or '<tr><td colspan="7" class="muted">Ancora nessuna operazione.</td></tr>'
