@@ -291,6 +291,15 @@ def main():
     reset = '--reset' in sys.argv
     s = load_state(p, reset)
     extra.apply_settings(s, p)
+    if not s.get('stop15_fatto'):  # richiesta: stop loss -15%
+        s.setdefault('impostazioni', {})['stop_loss'] = 0.15
+        p['stop_loss'] = 0.15
+        s['stop15_fatto'] = True
+        s['take24_stop12_fatto'] = True  # la richiesta precedente e' superata da questa
+        save_state(s)
+        log('Nuovo stop loss: -15%.')
+        notify('[SIMULAZIONE] Nuovo stop loss: -15% sul capitale (leva 3x: circa -5% sul prezzo). '
+               'Vale anche per le posizioni aperte. Take profit resta +24%.')
     if not s.get('take24_stop12_fatto'):  # richiesta: take profit +24%, stop loss -12%
         s.setdefault('impostazioni', {}).update(take_profit=0.24, stop_loss=0.12)
         p.update(take_profit=0.24, stop_loss=0.12)
