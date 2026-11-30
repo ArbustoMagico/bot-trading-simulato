@@ -55,7 +55,11 @@ investe la sua quota (capitale libero diviso i posti ancora vuoti) invece di tut
 
 Altri comandi: `/storico`, `/grafico`, `/pagella`, `/avvisami ZEC 750`, `/avvisi`, `/imposta` (take profit,
 stop loss, soglia movimento), `/pausa` e `/riprendi` (acquisti automatici), `/menu` (pulsanti).
-In automatico: avviso se una moneta si muove più del 5% in un'ora, riassunto della giornata alle 23:30.
+Ancora: `/prezzo` (o `/prezzo ZEC`), `/perche` (perché il bot compra o no), `/mercato` (salite/scese di più in 24h),
+`/backtest` (es. `/backtest 14 stop 5 take 10 leva 1 condizioni 2`), `/monete aggiungi SOL` / `/monete togli DOT`,
+`/esporta` (file Excel), `/imposta trailing 3` (trailing stop; `0` lo spegne).
+In automatico: avviso se una moneta si muove più del 5% in un'ora, mercato alle 8:00, riassunto della giornata
+alle 23:30, resoconto della settimana la domenica sera.
 
 Su GitHub il bot resta in ascolto (cron-job.org lo avvia, ogni giro dura ~10 minuti) e risponde in pochi secondi;
 il prezzo è quello del momento in cui legge il comando. Risponde solo alla tua chat. Le tue operazioni sono segnate come "(tua)" nella dashboard.

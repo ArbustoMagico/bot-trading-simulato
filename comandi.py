@@ -25,14 +25,22 @@ HELP = ('Comandi (soldi virtuali). Puoi anche usare i pulsanti qui sotto.\n\n'
         '/stato  - capitale, posizioni aperte e condizioni d\'ingresso\n'
         '/storico  - ultime operazioni chiuse (/storico 20 per vederne 20)\n'
         '/grafico  - immagine dell\'andamento del capitale\n'
-        '/pagella  - quante previsioni teoriche ha azzeccato\n\n'
+        '/pagella  - quante previsioni teoriche ha azzeccato\n'
+        '/prezzo  - prezzi di tutte le monete;  /prezzo ZEC  - dettagli di una\n'
+        '/perche  - perche\' il bot compra o non compra, moneta per moneta\n'
+        '/mercato  - le monete salite e scese di piu\' in 24 ore (arriva anche ogni mattina alle 8)\n'
+        '/esporta  - file Excel con tutte le operazioni\n\n'
+        'PROVE SUL PASSATO\n'
+        '/backtest  - la strategia negli ultimi 30 giorni\n'
+        '/backtest 14 stop 5 take 10 leva 1 condizioni 2  - con altre regole\n\n'
         'AVVISI\n'
         '/avvisami ZEC 750  - ti scrivo quando ZEC arriva a 750 EUR\n'
         '/avvisi  - avvisi attivi;  /avvisi cancella  - li toglie\n'
         'Movimenti forti: ti scrivo da solo se una moneta si muove molto in un\'ora.\n'
-        'Alle 23:30 ti mando il riassunto della giornata.\n\n'
+        'Alle 23:30 ti mando il riassunto della giornata, la domenica anche quello della settimana.\n\n'
         'IMPOSTAZIONI\n'
-        '/imposta  - vedi e cambia take profit, stop loss, soglia movimento\n'
+        '/imposta  - vedi e cambia take profit, stop loss, trailing stop, soglia movimento\n'
+        '/monete  - monete seguite;  /monete aggiungi SOL  /monete togli DOT\n'
         '/pausa  - il bot smette di comprare da solo;  /riprendi  - riparte\n'
         '/menu  - mostra i pulsanti;  /aiuto  - questo elenco\n\n'
         'Di solito rispondo in pochi secondi; a volte (mentre riparto) serve circa un minuto. '
@@ -63,7 +71,8 @@ def status(s, p, bot):
     lines = [f'Capitale virtuale: {bot.equity(s, p):.2f} EUR (partito da {s["start_capital"]:.2f}), '
              f'di cui liberi {s["capital"]:.2f}']
     for x in s['positions']:
-        tp, sl = exit_prices(x['entry'], p)
+        tp, _ = exit_prices(x['entry'], p)
+        sl = extra.stop_level(x, p)
         gain = bot.position_value(x, p) - x['margin']
         lines.append(f'{x["asset"]}{" (tua)" if x.get("manual") else ""}: {x["margin"]:.2f} EUR a {bot.fp(x["entry"])}, '
                      f'ora {bot.fp(x["last_price"])} ({gain:+.2f} EUR) | TP {bot.fp(tp)} | SL {bot.fp(sl)}')
@@ -172,6 +181,18 @@ def handle(text, s, p, bot):
         return [extra.cmd_pausa(s, True)], menu
     if cmd == '/riprendi':
         return [extra.cmd_pausa(s, False)], menu
+    if cmd == '/prezzo':
+        return [extra.cmd_prezzo(args, s, p, bot)], menu
+    if cmd in ('/perche', '/perché', '/perchè'):
+        return [extra.cmd_perche(s, p, bot)], menu
+    if cmd == '/mercato':
+        return [extra.cmd_mercato(bot)], menu
+    if cmd == '/backtest':
+        return [extra.cmd_backtest(args, s, p)], menu
+    if cmd == '/monete':
+        return [extra.cmd_monete(args, s, p)], menu
+    if cmd == '/esporta':
+        return [extra.cmd_esporta(s, p, bot)], menu
     if cmd in ('/menu', '/start'):
         return ['Ecco i pulsanti. Tocca /aiuto per l\'elenco completo dei comandi.'], menu
     return [HELP], menu
@@ -196,8 +217,11 @@ def process(s, p, bot):
         except Exception as exc:
             replies, keyboard = [f'Non sono riuscito a eseguire il comando ({type(exc).__name__}). Riprova tra poco.'], None
         for r in replies:
-            if isinstance(r, dict):
-                bot.send_photo(r['photo'], r.get('caption', ''))
+            if isinstance(r, dict) and 'photo' in r:
+                bot.send_file(r['photo'], 'grafico.png', r.get('caption', ''))
+            elif isinstance(r, dict):
+                bot.send_file(r['document'], r['filename'], r.get('caption', ''), kind='document',
+                              mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
         replies = [r for r in replies if isinstance(r, str)]
         if not replies:
             continue

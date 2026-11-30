@@ -25,8 +25,8 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Installa la libreria per i grafici
-        run: pip install -q matplotlib
+      - name: Installa le librerie per grafici ed Excel
+        run: pip install -q matplotlib openpyxl
 
       - name: Controllo prezzi e segnali
         env:

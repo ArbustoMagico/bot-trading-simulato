@@ -27,11 +27,14 @@ def apply_settings(s, p):
 
 
 def cmd_imposta(args, s, p):
+    tr = p.get('trailing_stop', 0)
     current = (f'Impostazioni attuali:\n'
                f'take profit {p["take_profit"] * 100:g}% | stop loss {p["stop_loss"] * 100:g}% '
                f'(sul capitale, leva {p["leverage"]}x)\n'
+               f'trailing stop: {f"{tr * 100:g}% sotto il massimo raggiunto" if tr else "spento"}\n'
                f'avviso movimento forte: {p["movimento_forte"] * 100:g}% in un\'ora\n\n'
-               f'Per cambiarle: /imposta take 10, /imposta stop 5, /imposta movimento 3')
+               f'Per cambiarle: /imposta take 10, /imposta stop 5, /imposta movimento 3\n'
+               f'Trailing stop: /imposta trailing 3 (lo stop sale insieme al prezzo), /imposta trailing 0 per spegnerlo')
     if len(args) != 2 or args[0].lower() not in SETTINGS:
         return current
     key, lo, hi, _ = SETTINGS[args[0].lower()]
@@ -44,6 +47,10 @@ def cmd_imposta(args, s, p):
     s.setdefault('impostazioni', {})[key] = val / 100
     p[key] = val / 100
     extra = ''
+    if key == 'trailing_stop':
+        return ('Trailing stop spento.' if val == 0 else
+                f'Trailing stop acceso: se il prezzo sale, lo stop lo segue e resta {val:g}% (sul capitale) '
+                f'sotto il massimo raggiunto. Cosi\' una parte del guadagno resta protetta.')
     if key in ('take_profit', 'stop_loss') and s['positions']:
         extra = '\nVale anche per le posizioni gia\' aperte.'
     return f'Fatto: {args[0].lower()} ora e\' {val:g}%.{extra}'
@@ -256,13 +263,16 @@ def every_check(s, p, bot):
     check_alerts(s, prices, bot)
     check_moves(s, p, prices, bot)
     daily_summary(s, p, bot)
+    weekly_report(s, p, bot)
+    morning_news(s, p, bot)
 
 
 # ---------- pulsanti (tastiera di Telegram) ----------
 
 def main_keyboard():
-    return {'keyboard': [['/stato', '/storico'], ['/grafico', '/pagella'], ['/compra', '/vendi'],
-                         ['/avvisi', '/imposta'], ['/pausa', '/riprendi', '/aiuto']],
+    return {'keyboard': [['/stato', '/storico', '/grafico'], ['/compra', '/vendi', '/perche'],
+                         ['/prezzo', '/mercato', '/avvisi'], ['/backtest', '/pagella', '/esporta'],
+                         ['/imposta', '/monete', '/aiuto'], ['/pausa', '/riprendi']],
             'resize_keyboard': True, 'is_persistent': True}
 
 
@@ -276,3 +286,289 @@ def sell_keyboard(s):
     coins = [f'/vendi {x["asset"]}' for x in s['positions']]
     return {'keyboard': [coins[i:i + 3] for i in range(0, len(coins), 3)] + [['/vendi tutte', '/menu']],
             'resize_keyboard': True}
+
+
+# =====================================================================
+# Seconda serie: prezzo, perche', mercato, backtest, trailing stop,
+# monete, resoconto settimanale, esporta
+# =====================================================================
+
+def change_24h(asset):
+    """(prezzo ora, variazione % sulle 24 ore, massimo 24h, minimo 24h)."""
+    tk = kraken.ticker(asset)
+    cs = kraken.candles(asset, 60)
+    before = cs[-24]['c'] if len(cs) >= 24 else tk['open']
+    return tk['last'], (tk['last'] / before - 1) * 100, tk['high'], tk['low']
+
+
+def cmd_prezzo(args, s, p, bot):
+    if not args:
+        lines = ['Prezzi adesso (variazione 24 ore):']
+        for a in p['assets']:
+            try:
+                last, ch, _, _ = change_24h(a)
+                lines.append(f'{a}: {bot.fp(last)} EUR ({ch:+.1f}%)')
+            except Exception:
+                lines.append(f'{a}: non disponibile')
+        return '\n'.join(lines + ['', 'Per i dettagli di una moneta: /prezzo ZEC'])
+    asset = args[0].upper()
+    if asset not in kraken.PAIRS:
+        return f'Non conosco {asset}. Monete disponibili: ' + ', '.join(kraken.PAIRS)
+    last, ch, hi, lo = change_24h(asset)
+    pos = bot.find_position(s, asset)
+    lines = [f'{asset}: {bot.fp(last)} EUR', f'24 ore: {ch:+.2f}%', f'massimo 24h {bot.fp(hi)} | minimo 24h {bot.fp(lo)}']
+    if hi > lo:
+        lines.append(f'Adesso e\' al {(last - lo) / (hi - lo) * 100:.0f}% tra il minimo e il massimo del giorno.')
+    if pos:
+        lines.append(f'Ce l\'hai: comprata a {bot.fp(pos["entry"])} ({(last / pos["entry"] - 1) * 100:+.2f}% sul prezzo).')
+    return '\n'.join(lines)
+
+
+def cmd_perche(s, p, bot):
+    """Spiega in parole semplici perche' il bot (non) sta comprando."""
+    lines = ['Perche\' il bot compra o non compra:']
+    if s.get('pausa'):
+        lines.append('- E\' in PAUSA: non compra da solo finche\' non scrivi /riprendi.')
+    if not bot.trading_time(p):
+        lines.append(f'- E\' fuori orario: compra solo tra le {p["trading_hours"][0]} e le {p["trading_hours"][1]}.')
+    free = p.get('max_positions', 1) - len(s['positions'])
+    if free <= 0:
+        lines.append(f'- Ha gia\' {len(s["positions"])} posizioni aperte (il massimo): non c\'e\' posto per altre.')
+    elif s['capital'] < 1:
+        lines.append('- Non ha capitale libero.')
+    lines.append(f'\nPer comprare servono {p["min_conditions"]} condizioni su 3 (ultima candela da '
+                 f'{p["interval_minutes"]} minuti):')
+    for a, c in s.get('checks', {}).items():
+        if bot.find_position(s, a):
+            lines.append(f'{a}: ce l\'hai gia\'.')
+            continue
+        ok = []
+        miss = []
+        rsi = c.get('rsi') or 0
+        if c['rsi_ok']:
+            ok.append(f'RSI {rsi:.0f}')
+        else:
+            miss.append(f'RSI {rsi:.0f} (serve sotto {p["rsi_max"]}: non e\' scesa abbastanza)')
+        (ok if c['cross_ok'] else miss).append('incrocio MACD' + ('' if c['cross_ok'] else ' (manca il segnale di ripartenza)'))
+        vr = c.get('vol_ratio') or 0
+        (ok if c['vol_ok'] else miss).append(
+            f'volume x{vr:.2f}' + ('' if c['vol_ok'] else f' (serve oltre x{1 + p["vol_boost"]:.2f})'))
+        n = len(ok)
+        verdict = 'COMPREREBBE' if n >= p['min_conditions'] else f'{n} su 3'
+        lines.append(f'{a}: {verdict}. ' + (f'Ok: {", ".join(ok)}. ' if ok else '') +
+                     (f'Manca: {"; ".join(miss)}.' if miss else ''))
+    lines.append('\nIn pratica il bot aspetta una moneta che sia scesa molto (RSI basso), che stia ripartendo '
+                 '(MACD) e con tanti scambi (volume). Succede di rado: e\' normale che stia fermo per giorni.')
+    return '\n'.join(lines)
+
+
+def market_movers():
+    rows = []
+    for a in kraken.PAIRS:
+        try:
+            last, ch, _, _ = change_24h(a)
+            rows.append((a, last, ch))
+        except Exception:
+            pass
+    rows.sort(key=lambda r: r[2], reverse=True)
+    return rows
+
+
+def cmd_mercato(bot):
+    rows = market_movers()
+    if not rows:
+        return 'Non riesco a leggere i prezzi in questo momento. Riprova tra poco.'
+    lines = ['Le monete di Kraken nelle ultime 24 ore:', '', 'Salite di piu\':']
+    lines += [f'{a}: {ch:+.1f}% ({bot.fp(last)} EUR)' for a, last, ch in rows[:3]]
+    lines += ['', 'Scese di piu\':']
+    lines += [f'{a}: {ch:+.1f}% ({bot.fp(last)} EUR)' for a, last, ch in rows[::-1][:3]]
+    up = sum(ch > 0 for _, _, ch in rows)
+    btc = next((ch for a, _, ch in rows if a == 'BTC'), None)
+    lines += ['', f'In salita {up} su {len(rows)}' + (f' | Bitcoin {btc:+.1f}%' if btc is not None else '')]
+    return '\n'.join(lines)
+
+
+def morning_news(s, p, bot):
+    now = datetime.now()
+    if not dtime(8, 0) <= now.time() < dtime(12, 0) or s.get('notizie_del') == f'{now:%Y-%m-%d}':
+        return
+    s['notizie_del'] = f'{now:%Y-%m-%d}'
+    bot.notify('Buongiorno! ' + cmd_mercato(bot))
+    bot.log('Notizie del mattino inviate.')
+
+
+# ---------- backtest da Telegram ----------
+
+BT_KEYS = {'stop': ('stop_loss', 0.01), 'take': ('take_profit', 0.01), 'leva': ('leverage', 1),
+           'condizioni': ('min_conditions', 1)}
+
+
+def cmd_backtest(args, s, p):
+    import backtest
+    from strategy import WARMUP
+    days = 30
+    q = dict(p)
+    words = [a.lower() for a in args]
+    if words and words[0].isdigit():
+        days = max(2, min(int(words.pop(0)), 28))
+    while len(words) >= 2:
+        k, v = words.pop(0), words.pop(0)
+        if k not in BT_KEYS:
+            return f'Non conosco "{k}". Esempio: /backtest 30 stop 5 take 10 leva 1 condizioni 2'
+        try:
+            val = float(v.replace(',', '.').rstrip('%'))
+        except ValueError:
+            return f'Non capisco "{v}".'
+        key, mul = BT_KEYS[k]
+        q[key] = int(val) if mul == 1 else val * mul
+    if not 1 <= q['min_conditions'] <= 3 or not 1 <= q['leverage'] <= 5:
+        return 'Condizioni da 1 a 3, leva da 1 a 5.'
+    q['interval_minutes'] = 60
+    q['capital'] = 100
+    data = {}
+    for a in q['assets']:
+        cs = kraken.candles(a, 60)
+        data[a] = cs[-(days * 24 + WARMUP + 1):]
+    cap, trades, dd = backtest.simulate(data, q)
+    holds = {a: 100 * cs[-1]['c'] / cs[WARMUP]['c'] for a, cs in data.items()}
+    wins = sum(t['pnl'] > 0 for t in trades)
+    lines = [f'Test sul passato: ultimi {days} giorni, 100 EUR virtuali',
+             f'Regole: stop {q["stop_loss"] * 100:g}%, take {q["take_profit"] * 100:g}%, leva {q["leverage"]}x, '
+             f'{q["min_conditions"]} condizioni su 3, una moneta alla volta',
+             '', f'Risultato: {cap:.2f} EUR ({cap - 100:+.2f})',
+             f'Operazioni: {len(trades)}' + (f', vincenti {wins} ({wins * 100 / len(trades):.0f}%)' if trades else ''),
+             f'Calo massimo: {dd * 100:.1f}%',
+             '', 'Solo comprare e tenere ogni moneta:']
+    lines += [f'{a}: {v:.2f} EUR' for a, v in holds.items()]
+    for t in trades[-5:]:
+        lines.append(f'  {datetime.fromtimestamp(t["t_in"]):%d/%m} {t["asset"]} {t["why"]} {t["pnl"]:+.2f}')
+    lines += ['', 'Per provare altre regole: /backtest 30 stop 5 take 10 leva 1 condizioni 2',
+              'Risultati passati su un periodo breve: non dicono niente di sicuro sul futuro.']
+    return '\n'.join(lines)
+
+
+# ---------- trailing stop ----------
+
+SETTINGS['trailing'] = ('trailing_stop', 0, 50, '%')
+DEFAULTS['trailing_stop'] = 0.0
+
+
+def stop_level(pos, p):
+    """Stop effettivo: quello fisso, alzato dal trailing stop se attivo (segue il prezzo massimo raggiunto)."""
+    from strategy import exit_prices
+    _, sl = exit_prices(pos['entry'], p)
+    tr = p.get('trailing_stop', 0)
+    if tr > 0:
+        top = pos.get('max_price', pos['entry'])
+        if top > pos['entry']:  # entra in gioco solo quando il prezzo e' salito sopra l'acquisto
+            sl = max(sl, top * (1 - tr / p['leverage']))
+    return sl
+
+
+# ---------- monete ----------
+
+def cmd_monete(args, s, p):
+    words = [a.upper().strip(',') for a in args]
+    if len(words) >= 2 and words[0] in ('AGGIUNGI', 'TOGLI', 'RIMUOVI'):
+        assets = list(p['assets'])
+        out = []
+        for a in words[1:]:
+            if a not in kraken.PAIRS:
+                out.append(f'Non conosco {a}.')
+            elif words[0] == 'AGGIUNGI':
+                if a in assets:
+                    out.append(f'{a} c\'e\' gia\'.')
+                elif len(assets) >= 10:
+                    out.append('Massimo 10 monete.')
+                else:
+                    assets.append(a)
+                    out.append(f'Aggiunta {a}.')
+            else:
+                if a not in assets:
+                    out.append(f'{a} non c\'era.')
+                elif len(assets) <= 1:
+                    out.append('Deve restare almeno una moneta.')
+                else:
+                    assets.remove(a)
+                    out.append(f'Tolta {a}.' + (' La posizione aperta resta e viene chiusa con stop/take come sempre.'
+                                                if any(x['asset'] == a for x in s['positions']) else ''))
+        s.setdefault('impostazioni', {})['assets'] = assets
+        p['assets'] = assets
+        return '\n'.join(out + ['', 'Monete seguite: ' + ', '.join(assets)])
+    others = [a for a in kraken.PAIRS if a not in p['assets']]
+    return ('Monete seguite: ' + ', '.join(p['assets']) + '\nAltre disponibili: ' + ', '.join(others) +
+            '\n\nEsempi: /monete aggiungi SOL   /monete togli DOT')
+
+
+# ---------- resoconto settimanale ----------
+
+def weekly_report(s, p, bot):
+    now = datetime.now()
+    week = f'{now:%G-%V}'
+    if now.weekday() != 6 or now.time() < dtime(23, 35) or s.get('settimana_del') == week:
+        return
+    s['settimana_del'] = week
+    t0 = int(now.timestamp()) - 7 * 86400
+    eq = s['equity']
+    pts = [x for x in eq if x[0] >= t0]
+    eq_now = bot.equity(s, p)
+    start = pts[0] if pts else [0, eq_now, eq_now]
+    btc_now = eq[-1][2] if eq else s['start_capital']
+    closed = [t for t in s['trades'] if t['t_out'] >= t0]
+    bot_pnl = sum(t['pnl'] for t in closed if not t.get('manual'))
+    my_pnl = sum(t['pnl'] for t in closed if t.get('manual'))
+    lines = [f'[SIMULAZIONE] Resoconto della settimana',
+             f'Capitale virtuale: {eq_now:.2f} EUR ({eq_now - start[1]:+.2f} in 7 giorni, '
+             f'{(eq_now / start[1] - 1) * 100 if start[1] else 0:+.1f}%)',
+             f'Se avessi tenuto Bitcoin: {(btc_now / start[2] - 1) * 100 if start[2] else 0:+.1f}% in 7 giorni',
+             f'Operazioni chiuse: {len(closed)} (del bot {bot_pnl:+.2f} EUR, tue {my_pnl:+.2f} EUR)']
+    if closed:
+        best = max(closed, key=lambda t: t['pnl'])
+        worst = min(closed, key=lambda t: t['pnl'])
+        lines.append(f'Migliore: {best["asset"]} {best["pnl"]:+.2f} | peggiore: {worst["asset"]} {worst["pnl"]:+.2f}')
+    card = previsioni.scorecard([f for f in s.get('previsioni', []) if f['t'] >= t0 - 86400])
+    if card:
+        lines.append(f'Previsioni della settimana: tendenza giusta {card["trend"] * 100:.0f}% su {card["n"]}')
+    bot.notify('\n'.join(lines))
+    bot.log('Resoconto settimanale inviato.')
+
+
+# ---------- esporta in Excel ----------
+
+def cmd_esporta(s, p, bot):
+    try:
+        from openpyxl import Workbook
+        from openpyxl.styles import Font
+    except ImportError:
+        return 'Esportazione non disponibile qui (manca openpyxl).'
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Operazioni'
+    ws.append(['Entrata', 'Uscita', 'Moneta', 'Di chi', 'Investiti EUR', 'Prezzo entrata', 'Prezzo uscita',
+               'Motivo', 'Risultato EUR', 'Commissioni EUR', 'Leva'])
+    for t in s['trades']:
+        ws.append([datetime.fromtimestamp(t['t_in']), datetime.fromtimestamp(t['t_out']), t['asset'],
+                   'tua' if t.get('manual') else 'bot', t.get('margin'), t['entry'], t['exit'], t['why'],
+                   round(t['pnl'], 2), round(t['fees'], 2), t.get('leverage')])
+    ws2 = wb.create_sheet('Posizioni aperte')
+    ws2.append(['Moneta', 'Di chi', 'Comprata', 'Investiti EUR', 'Prezzo entrata', 'Prezzo ora', 'Risultato EUR'])
+    for x in s['positions']:
+        ws2.append([x['asset'], 'tua' if x.get('manual') else 'bot', datetime.fromtimestamp(x['t']), x['margin'],
+                    x['entry'], x['last_price'], round(bot.position_value(x, p) - x['margin'], 2)])
+    ws3 = wb.create_sheet('Capitale')
+    ws3.append(['Quando', 'Capitale bot EUR', 'Se avessi tenuto BTC EUR'])
+    for x in s['equity']:
+        ws3.append([datetime.fromtimestamp(x[0]), x[1], x[2]])
+    for sheet in wb.worksheets:
+        for c in sheet[1]:
+            c.font = Font(bold=True)
+        for col in sheet.columns:
+            sheet.column_dimensions[col[0].column_letter].width = 17
+        for row in sheet.iter_rows(min_row=2):
+            for c in row:
+                if isinstance(c.value, datetime):
+                    c.number_format = 'DD/MM/YYYY HH:MM'
+    buf = io.BytesIO()
+    wb.save(buf)
+    return {'document': buf.getvalue(), 'filename': f'bot_simulato_{datetime.now():%Y%m%d}.xlsx',
+            'caption': '[SIMULAZIONE] Tutte le operazioni, le posizioni aperte e l\'andamento del capitale'}

@@ -72,7 +72,8 @@ def notify(text, keyboard=None):
         log(f'Telegram non raggiungibile ({type(exc).__name__}); continuo senza notifica.')
 
 
-def send_photo(png, caption=''):
+def send_file(data, filename, caption='', kind='photo', mime='image/png'):
+    """Manda un file su Telegram: kind 'photo' (immagine) o 'document' (file da scaricare)."""
     env = read_env()
     token, chat = env.get('TELEGRAM_BOT_TOKEN'), env.get('TELEGRAM_CHAT_ID')
     if not token or not chat:
@@ -81,15 +82,16 @@ def send_photo(png, caption=''):
     parts = []
     for k, v in (('chat_id', chat), ('caption', caption)):
         parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
-    parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="photo"; filename="grafico.png"\r\n'
-                 f'Content-Type: image/png\r\n\r\n'.encode() + png + b'\r\n')
+    parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{kind}"; filename="{filename}"\r\n'
+                 f'Content-Type: {mime}\r\n\r\n'.encode() + data + b'\r\n')
     parts.append(f'--{boundary}--\r\n'.encode())
-    req = urllib.request.Request(f'https://api.telegram.org/bot{token}/sendPhoto', data=b''.join(parts),
+    method = 'sendPhoto' if kind == 'photo' else 'sendDocument'
+    req = urllib.request.Request(f'https://api.telegram.org/bot{token}/{method}', data=b''.join(parts),
                                  headers={'Content-Type': f'multipart/form-data; boundary={boundary}'})
     try:
-        urllib.request.urlopen(req, timeout=30).read()
+        urllib.request.urlopen(req, timeout=60).read()
     except OSError as exc:
-        log(f'Telegram non raggiungibile per il grafico ({type(exc).__name__}).')
+        log(f'Telegram non raggiungibile per il file ({type(exc).__name__}).')
 
 
 def trading_time(p, at=None):
@@ -192,8 +194,11 @@ def check_exits(s, p):
     for pos in list(s['positions']):
         price = kraken.last_price(pos['asset'])
         pos['last_price'] = price
+        pos['max_price'] = max(pos.get('max_price', pos['entry']), price)
         tp, sl = exit_prices(pos['entry'], p)
-        why = 'take profit' if price >= tp else 'stop loss' if price <= sl else None
+        stop = extra.stop_level(pos, p)
+        why = ('take profit' if price >= tp else
+               'trailing stop' if price <= stop and stop > sl else 'stop loss' if price <= stop else None)
         if why:
             notify_trade(s, p, close_position(s, p, pos, price, why))
 

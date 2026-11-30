@@ -41,3 +41,10 @@ def candles(asset, interval):
 def last_price(asset):
     res = _get('Ticker', pair=PAIRS[asset])
     return float(next(iter(res.values()))['c'][0])
+
+
+def ticker(asset):
+    """Prezzo attuale, apertura di oggi (00:00 UTC), massimo/minimo/volume delle ultime 24 ore."""
+    r = next(iter(_get('Ticker', pair=PAIRS[asset]).values()))
+    return dict(last=float(r['c'][0]), open=float(r['o']), high=float(r['h'][1]), low=float(r['l'][1]),
+                volume=float(r['v'][1]))
