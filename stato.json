@@ -476,7 +476,31 @@
    "t": 1796064902,
    "entry": 2.728,
    "last_price": 2.728,
-   "margin": 80.0,
+   "margin": 20.0,
+   "manual": true
+  },
+  {
+   "asset": "SUI",
+   "t": 1796065006,
+   "entry": 0.5967,
+   "last_price": 0.5967,
+   "margin": 20.0,
+   "manual": true
+  },
+  {
+   "asset": "DOT",
+   "t": 1796065006,
+   "entry": 0.5896,
+   "last_price": 0.5896,
+   "margin": 20.0,
+   "manual": true
+  },
+  {
+   "asset": "HYPE",
+   "t": 1796065006,
+   "entry": 59.5,
+   "last_price": 59.5,
+   "margin": 20.0,
    "manual": true
   }
  ]
