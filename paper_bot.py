@@ -21,6 +21,7 @@ from datetime import datetime
 from pathlib import Path
 
 import comandi
+import extra
 import kraken
 import previsioni
 from strategy import close_trade, entry_check, exit_prices, indicators, load_config
@@ -56,16 +57,39 @@ def read_env():
     return env
 
 
-def notify(text):
+def notify(text, keyboard=None):
     env = read_env()
     token, chat = env.get('TELEGRAM_BOT_TOKEN'), env.get('TELEGRAM_CHAT_ID')
     if not token or not chat:
         return
-    data = urllib.parse.urlencode({'chat_id': chat, 'text': text}).encode()
+    fields = {'chat_id': chat, 'text': text[:4000]}
+    if keyboard:
+        fields['reply_markup'] = json.dumps(keyboard)
+    data = urllib.parse.urlencode(fields).encode()
     try:
         urllib.request.urlopen(f'https://api.telegram.org/bot{token}/sendMessage', data=data, timeout=15).read()
     except OSError as exc:
         log(f'Telegram non raggiungibile ({type(exc).__name__}); continuo senza notifica.')
+
+
+def send_photo(png, caption=''):
+    env = read_env()
+    token, chat = env.get('TELEGRAM_BOT_TOKEN'), env.get('TELEGRAM_CHAT_ID')
+    if not token or not chat:
+        return
+    boundary = f'----bot{now()}'
+    parts = []
+    for k, v in (('chat_id', chat), ('caption', caption)):
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
+    parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="photo"; filename="grafico.png"\r\n'
+                 f'Content-Type: image/png\r\n\r\n'.encode() + png + b'\r\n')
+    parts.append(f'--{boundary}--\r\n'.encode())
+    req = urllib.request.Request(f'https://api.telegram.org/bot{token}/sendPhoto', data=b''.join(parts),
+                                 headers={'Content-Type': f'multipart/form-data; boundary={boundary}'})
+    try:
+        urllib.request.urlopen(req, timeout=30).read()
+    except OSError as exc:
+        log(f'Telegram non raggiungibile per il grafico ({type(exc).__name__}).')
 
 
 def trading_time(p, at=None):
@@ -192,7 +216,9 @@ def check_entries(s, p):
         if not (fresh and res['ok']) or find_position(s, asset):
             continue
         amount = auto_amount(s, p)
-        if amount < 1:
+        if s.get('pausa'):
+            log(f'Segnale su {asset} ignorato: il bot e\' in pausa.')
+        elif amount < 1:
             log(f'Segnale su {asset} ignorato: nessun capitale libero.')
         elif not trading_time(p):
             log(f'Segnale su {asset} ignorato: di notte il bot non compra.')
@@ -212,6 +238,10 @@ def step(s, p):
         log(f'Comandi Telegram non letti ({type(exc).__name__}: {exc}).')
     check_exits(s, p)
     check_entries(s, p)
+    try:
+        extra.every_check(s, p, sys.modules[__name__])
+    except Exception as exc:  # avvisi e riassunto non devono mai bloccare il bot
+        log(f'Avvisi non riusciti ({type(exc).__name__}: {exc}).')
     btc_now = kraken.last_price('BTC')
     s['equity'].append([now(), round(equity(s, p), 4), round(s['start_capital'] * btc_now / s['btc_start'], 4)])
     s['equity'] = s['equity'][-5000:]
@@ -310,8 +340,8 @@ table{{width:100%;border-collapse:collapse;font-size:14px}}td,th{{padding:6px;bo
 .key{{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:4px}}
 </style></head><body><main>
 <h1>Bot di trading simulato</h1>
-<div class="muted">Avviato il {fmt_t(s['start'])} · ultimo controllo {datetime.now():%d/%m %H:%M} · candele da {p['interval_minutes']} min · leva {p['leverage']}x</div>
-<div class="banner">SIMULAZIONE: soldi virtuali, prezzi reali di Kraken. Nessun ordine vero.</div>
+<div class="muted">Avviato il {fmt_t(s['start'])} · ultimo controllo {datetime.now():%d/%m %H:%M} · candele da {p['interval_minutes']} min · leva {p['leverage']}x · take profit {p['take_profit'] * 100:g}% · stop loss {p['stop_loss'] * 100:g}%</div>
+<div class="banner">SIMULAZIONE: soldi virtuali, prezzi reali di Kraken. Nessun ordine vero.{' <b>Bot in PAUSA: non compra da solo.</b>' if s.get('pausa') else ''}</div>
 <div class="grid">
 <div class="card"><div class="muted">Capitale virtuale</div><div class="big">{eq:.2f} EUR</div></div>
 <div class="card"><div class="muted">Risultato</div><div class="big {'ok' if eq >= s['start_capital'] else 'bad'}">{eq - s['start_capital']:+.2f} EUR</div></div>
@@ -356,6 +386,7 @@ def main():
     p = load_config()
     reset = '--reset' in sys.argv
     s = load_state(p, reset)
+    extra.apply_settings(s, p)
     if reset or not STATE.exists():
         save_state(s)
     log(f'Bot SIMULATO avviato. Capitale virtuale {equity(s, p):.2f} EUR. Dashboard: {DASHBOARD}')

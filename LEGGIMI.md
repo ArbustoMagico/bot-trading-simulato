@@ -4,7 +4,8 @@ Rifà l'esperimento del video **con soldi virtuali**: prezzi reali di Kraken, ne
 
 ## Dove gira
 
-Su GitHub (progetto pubblico ArbustoMagico/bot-trading-simulato), ogni 5 minuti, anche a PC spento.
+Su GitHub (progetto pubblico ArbustoMagico/bot-trading-simulato), sempre acceso, anche a PC spento.
+Lo avvia cron-job.org ogni 2 minuti; ogni giro resta in ascolto ~10 minuti.
 Dashboard dal telefono: https://arbustomagico.github.io/bot-trading-simulato/
 Token Telegram e chat sono nei Secrets di GitHub, non nei file.
 
@@ -52,8 +53,12 @@ Si possono tenere fino a 5 monete insieme (`max_positions` in `config.json`). An
 investe la sua quota (capitale libero diviso i posti ancora vuoti) invece di tutto il capitale.
 - `/aiuto` elenco dei comandi
 
-Su GitHub il bot legge i messaggi ogni 30 minuti: la risposta può arrivare in ritardo e il prezzo è quello del
-momento in cui legge il comando. Risponde solo alla tua chat. Le tue operazioni sono segnate come "(tua)" nella dashboard.
+Altri comandi: `/storico`, `/grafico`, `/pagella`, `/avvisami ZEC 750`, `/avvisi`, `/imposta` (take profit,
+stop loss, soglia movimento), `/pausa` e `/riprendi` (acquisti automatici), `/menu` (pulsanti).
+In automatico: avviso se una moneta si muove più del 5% in un'ora, riassunto della giornata alle 23:30.
+
+Su GitHub il bot resta in ascolto (cron-job.org lo avvia, ogni giro dura ~10 minuti) e risponde in pochi secondi;
+il prezzo è quello del momento in cui legge il comando. Risponde solo alla tua chat. Le tue operazioni sono segnate come "(tua)" nella dashboard.
 
 ## Previsioni teoriche (ogni 2 ore)
 

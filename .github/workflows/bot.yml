@@ -25,6 +25,9 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Installa la libreria per i grafici
+        run: pip install -q matplotlib
+
       - name: Controllo prezzi e segnali
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}

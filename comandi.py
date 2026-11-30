@@ -9,18 +9,32 @@ import urllib.parse
 import urllib.request
 from datetime import datetime
 
+import extra
 import kraken
 from strategy import exit_prices
 
-HELP = ('Comandi (soldi virtuali):\n'
-        '/compra tutte  - divide il capitale libero in parti uguali su tutte le monete\n'
+HELP = ('Comandi (soldi virtuali). Puoi anche usare i pulsanti qui sotto.\n\n'
+        'COMPRARE E VENDERE\n'
+        '/compra  - scegli la moneta con i pulsanti\n'
+        '/compra tutte  - divide il capitale libero su tutte le monete\n'
         '/compra ZEC NEAR  - divide il capitale libero tra le monete scritte\n'
-        '/compra ZEC  - una sola moneta: investe la sua quota (liberi diviso i posti vuoti)\n'
         '/compra ZEC 20  - investe 20 EUR su ZEC\n'
-        '/vendi ZEC  - chiude ZEC\n'
-        '/vendi tutte  - chiude tutto\n'
+        '/vendi  - scegli cosa vendere con i pulsanti\n'
+        '/vendi ZEC  - chiude ZEC;  /vendi tutte  - chiude tutto\n\n'
+        'INFORMAZIONI\n'
         '/stato  - capitale, posizioni aperte e condizioni d\'ingresso\n'
-        '/aiuto  - questo elenco\n\n'
+        '/storico  - ultime operazioni chiuse (/storico 20 per vederne 20)\n'
+        '/grafico  - immagine dell\'andamento del capitale\n'
+        '/pagella  - quante previsioni teoriche ha azzeccato\n\n'
+        'AVVISI\n'
+        '/avvisami ZEC 750  - ti scrivo quando ZEC arriva a 750 EUR\n'
+        '/avvisi  - avvisi attivi;  /avvisi cancella  - li toglie\n'
+        'Movimenti forti: ti scrivo da solo se una moneta si muove molto in un\'ora.\n'
+        'Alle 23:30 ti mando il riassunto della giornata.\n\n'
+        'IMPOSTAZIONI\n'
+        '/imposta  - vedi e cambia take profit, stop loss, soglia movimento\n'
+        '/pausa  - il bot smette di comprare da solo;  /riprendi  - riparte\n'
+        '/menu  - mostra i pulsanti;  /aiuto  - questo elenco\n\n'
         'Di solito rispondo in pochi secondi; a volte (mentre riparto) serve circa un minuto. '
         'Il prezzo e\' quello del momento in cui leggo il comando.')
 
@@ -55,6 +69,8 @@ def status(s, p, bot):
                      f'ora {bot.fp(x["last_price"])} ({gain:+.2f} EUR) | TP {bot.fp(tp)} | SL {bot.fp(sl)}')
     if not s['positions']:
         lines.append('Nessuna posizione aperta.')
+    if s.get('pausa'):
+        lines.append('PAUSA: il bot non compra da solo (/riprendi per farlo ripartire).')
     trades = s['trades']
     if trades:
         man = [t for t in trades if t.get('manual')]
@@ -111,7 +127,7 @@ def buy(args, s, p, bot):
 def sell(args, s, p, bot):
     if not s['positions']:
         return ['Non c\'e\' nessuna posizione aperta.']
-    if not args or (len(args) == 1 and args[0].lower() in ('tutte', 'tutto', 'all')):
+    if len(args) == 1 and args[0].lower() in ('tutte', 'tutto', 'all'):
         targets = list(s['positions'])
     else:
         names = [a.upper().strip(',') for a in args]
@@ -123,15 +139,42 @@ def sell(args, s, p, bot):
 
 
 def handle(text, s, p, bot):
+    """Restituisce (risposte, tastiera). Una risposta e' un testo oppure {'photo': png, 'caption': ...}."""
     parts = text.strip().split()
     cmd = parts[0].lower().split('@')[0] if parts else ''
+    args = parts[1:]
+    menu = extra.main_keyboard()
     if cmd == '/compra':
-        return buy(parts[1:], s, p, bot)
+        if not args:
+            return ['Cosa compro? Tocca un pulsante (oppure scrivi per esempio /compra ZEC 20).'], extra.buy_keyboard(p)
+        return buy(args, s, p, bot), menu
     if cmd == '/vendi':
-        return sell(parts[1:], s, p, bot)
+        if not args:
+            if not s['positions']:
+                return ['Non c\'e\' nessuna posizione aperta.'], menu
+            return ['Cosa vendo? Tocca un pulsante.'], extra.sell_keyboard(s)
+        return sell(args, s, p, bot), menu
     if cmd == '/stato':
-        return [status(s, p, bot)]
-    return [HELP]
+        return [status(s, p, bot)], menu
+    if cmd == '/storico':
+        return [extra.cmd_storico(args, s, bot)], menu
+    if cmd == '/grafico':
+        return [extra.cmd_grafico(s)], menu
+    if cmd == '/pagella':
+        return [extra.cmd_pagella(s)], menu
+    if cmd == '/avvisami':
+        return [extra.cmd_avvisami(args, s, bot)], menu
+    if cmd == '/avvisi':
+        return [extra.cmd_avvisi(args, s, bot)], menu
+    if cmd == '/imposta':
+        return [extra.cmd_imposta(args, s, p)], menu
+    if cmd == '/pausa':
+        return [extra.cmd_pausa(s, True)], menu
+    if cmd == '/riprendi':
+        return [extra.cmd_pausa(s, False)], menu
+    if cmd in ('/menu', '/start'):
+        return ['Ecco i pulsanti. Tocca /aiuto per l\'elenco completo dei comandi.'], menu
+    return [HELP], menu
 
 
 def process(s, p, bot):
@@ -149,11 +192,17 @@ def process(s, p, bot):
         sent = datetime.fromtimestamp(msg.get('date', 0))
         bot.log(f'Comando ricevuto: {text!r} (scritto alle {sent:%H:%M})')
         try:
-            replies = handle(text, s, p, bot)
+            replies, keyboard = handle(text, s, p, bot)
         except Exception as exc:
-            replies = [f'Non sono riuscito a eseguire il comando ({type(exc).__name__}). Riprova tra poco.']
+            replies, keyboard = [f'Non sono riuscito a eseguire il comando ({type(exc).__name__}). Riprova tra poco.'], None
+        for r in replies:
+            if isinstance(r, dict):
+                bot.send_photo(r['photo'], r.get('caption', ''))
+        replies = [r for r in replies if isinstance(r, str)]
+        if not replies:
+            continue
         body = '\n\n'.join(replies)
         if any(r.startswith(('COMPRA', 'VENDI')) for r in replies):
             body = (f'[SIMULAZIONE] {body}\n\n(comando delle {sent:%H:%M}, eseguito alle {datetime.now():%H:%M}; '
                     f'capitale totale {bot.equity(s, p):.2f} EUR, liberi {s["capital"]:.2f})')
-        bot.notify(body)
+        bot.notify(body, keyboard)
