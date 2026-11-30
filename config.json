@@ -1,7 +1,7 @@
 {
   "assets": ["ZEC", "NEAR", "SUI", "DOT", "HYPE"],
   "interval_minutes": 60,
-  "capital": 100,
+  "capital": 500,
   "leverage": 3,
   "max_positions": 5,
   "rsi_max": 32,

@@ -291,6 +291,13 @@ def main():
     reset = '--reset' in sys.argv
     s = load_state(p, reset)
     extra.apply_settings(s, p)
+    if not s.get('deposito_500_fatto') and s.get('start_capital') == 100:  # richiesta: passare a 500 EUR virtuali
+        extra.deposit(s, 400)
+        s['deposito_500_fatto'] = True
+        save_state(s)
+        log('Aggiunti 400 EUR virtuali: capitale di partenza 500 EUR.')
+        notify('[SIMULAZIONE] Aggiunti 400 EUR virtuali: ora il capitale di partenza e\' 500 EUR. '
+               'Posizioni e storico restano come prima.')
     if reset or not STATE.exists():
         save_state(s)
     log(f'Bot SIMULATO avviato. Capitale virtuale {equity(s, p):.2f} EUR. Dashboard: {DASHBOARD}')

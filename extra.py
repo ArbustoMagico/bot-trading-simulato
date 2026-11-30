@@ -572,3 +572,30 @@ def cmd_esporta(s, p, bot):
     wb.save(buf)
     return {'document': buf.getvalue(), 'filename': f'bot_simulato_{datetime.now():%Y%m%d}.xlsx',
             'caption': '[SIMULAZIONE] Tutte le operazioni, le posizioni aperte e l\'andamento del capitale'}
+
+
+# ---------- aggiungere soldi virtuali ----------
+
+def deposit(s, amount):
+    """Aggiunge soldi virtuali al capitale libero. Lo storico del grafico viene adattato:
+    linea del bot +amount, linea 'tenere BTC' come se si fosse partiti con il nuovo capitale."""
+    old = s['start_capital']
+    new = old + amount
+    s['capital'] = round(s['capital'] + amount, 6)
+    s['start_capital'] = new
+    s['equity'] = [[t, round(v + amount, 4), round(b * new / old, 4)] for t, v, b in s['equity']]
+    s.setdefault('depositi', []).append([int(datetime.now().timestamp()), amount])
+
+
+def cmd_deposita(args, s, bot):
+    if not args:
+        return 'Scrivi quanti soldi virtuali aggiungere, per esempio: /deposita 100'
+    try:
+        amount = float(args[0].replace(',', '.'))
+    except ValueError:
+        return f'Non capisco "{args[0]}". Esempio: /deposita 100'
+    if not 1 <= amount <= 100000:
+        return 'Scegli una cifra tra 1 e 100000.'
+    deposit(s, amount)
+    return (f'Aggiunti {amount:.2f} EUR virtuali. Capitale libero {s["capital"]:.2f} EUR, '
+            f'partenza ora {s["start_capital"]:.2f} EUR.')

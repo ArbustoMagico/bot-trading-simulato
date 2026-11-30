@@ -40,6 +40,7 @@ HELP = ('Comandi (soldi virtuali). Puoi anche usare i pulsanti qui sotto.\n\n'
         'Alle 23:30 ti mando il riassunto della giornata, la domenica anche quello della settimana.\n\n'
         'IMPOSTAZIONI\n'
         '/imposta  - vedi e cambia take profit, stop loss, trailing stop, soglia movimento\n'
+        '/deposita 100  - aggiunge 100 EUR virtuali al capitale\n'
         '/monete  - monete seguite;  /monete aggiungi SOL  /monete togli DOT\n'
         '/pausa  - il bot smette di comprare da solo;  /riprendi  - riparte\n'
         '/menu  - mostra i pulsanti;  /aiuto  - questo elenco\n\n'
@@ -189,6 +190,8 @@ def handle(text, s, p, bot):
         return [extra.cmd_mercato(bot)], menu
     if cmd == '/backtest':
         return [extra.cmd_backtest(args, s, p)], menu
+    if cmd == '/deposita':
+        return [extra.cmd_deposita(args, s, bot)], menu
     if cmd == '/monete':
         return [extra.cmd_monete(args, s, p)], menu
     if cmd == '/esporta':
