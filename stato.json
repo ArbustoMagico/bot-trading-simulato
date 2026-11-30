@@ -159,68 +159,73 @@
    1796065024,
    100.4267,
    98.8514
+  ],
+  [
+   1796065265,
+   99.6482,
+   98.7636
   ]
  ],
  "last_seen": {
   "SOL": 1796054400,
   "ETH": 1796054400,
   "BTC": 1796054400,
-  "ZEC": 1796058000,
-  "NEAR": 1796058000,
-  "SUI": 1796058000,
-  "DOT": 1796058000,
-  "HYPE": 1796058000
+  "ZEC": 1796061600,
+  "NEAR": 1796061600,
+  "SUI": 1796061600,
+  "DOT": 1796061600,
+  "HYPE": 1796061600
  },
  "checks": {
   "ZEC": {
    "ok": false,
-   "rsi": 58.75507774944501,
+   "rsi": 59.419870988972924,
    "rsi_ok": false,
-   "cross_ok": true,
+   "cross_ok": false,
    "vol_ok": false,
-   "vol_ratio": 0.6516342551507662,
-   "t": 1796058000,
-   "price": 709.689
+   "vol_ratio": 0.19296673005787832,
+   "t": 1796061600,
+   "price": 711.271
   },
   "NEAR": {
    "ok": false,
-   "rsi": 55.695962157342024,
+   "rsi": 50.78947924233809,
    "rsi_ok": false,
    "cross_ok": false,
    "vol_ok": false,
-   "vol_ratio": 0.3453936041835405,
-   "t": 1796058000,
-   "price": 2.7502
+   "vol_ratio": 0.8447652685792028,
+   "t": 1796061600,
+   "price": 2.7263
   },
   "SUI": {
    "ok": false,
-   "rsi": 51.41703258715423,
+   "rsi": 47.763208379942775,
    "rsi_ok": false,
    "cross_ok": false,
    "vol_ok": false,
-   "vol_ratio": 0.20460555382188406,
-   "t": 1796058000,
-   "price": 0.5999
+   "vol_ratio": 0.2718785039222165,
+   "t": 1796061600,
+   "price": 0.5967
   },
   "DOT": {
    "ok": false,
-   "rsi": 53.62535900186281,
+   "rsi": 52.82719730910729,
    "rsi_ok": false,
    "cross_ok": false,
    "vol_ok": true,
-   "vol_ratio": 2.794368318379078,
-   "t": 1796058000,
-   "price": 0.5882
+   "vol_ratio": 1.3063505217830427,
+   "t": 1796061600,
+   "price": 0.5875
   },
   "HYPE": {
    "ok": false,
-   "rsi": 49.5165316880514,
+   "rsi": 45.42292943696887,
    "rsi_ok": false,
    "cross_ok": false,
    "vol_ok": false,
-   "vol_ratio": 0.9322708460979321,
-   "t": 1796058000,
-   "price": 59.65
+   "vol_ratio": 0.6503870544655341,
+   "t": 1796061600,
+   "price": 59.17
   }
  },
  "previsioni": [
@@ -463,16 +468,136 @@
     "macd": -0.83
    },
    "result": null
+  },
+  {
+   "asset": "ZEC",
+   "t": 1796065265,
+   "due": 1796151665,
+   "price": 711.271,
+   "sigma": 0.066144,
+   "r68": [
+    665.746754,
+    759.908228
+   ],
+   "r95": [
+    624.787101,
+    809.726121
+   ],
+   "trend": "rialzo",
+   "score": 0.382,
+   "parts": {
+    "medie": 0.52,
+    "slancio": 0.53,
+    "rsi": 0.38,
+    "macd": 0.1
+   },
+   "result": null
+  },
+  {
+   "asset": "NEAR",
+   "t": 1796065265,
+   "due": 1796151665,
+   "price": 2.7263,
+   "sigma": 0.047377,
+   "r68": [
+    2.600149,
+    2.858572
+   ],
+   "r95": [
+    2.484539,
+    2.991586
+   ],
+   "trend": "laterale",
+   "score": -0.05,
+   "parts": {
+    "medie": 0.04,
+    "slancio": -0.21,
+    "rsi": 0.03,
+    "macd": -0.06
+   },
+   "result": null
+  },
+  {
+   "asset": "SUI",
+   "t": 1796065265,
+   "due": 1796151665,
+   "price": 0.5967,
+   "sigma": 0.035588,
+   "r68": [
+    0.575838,
+    0.618318
+   ],
+   "r95": [
+    0.556497,
+    0.639808
+   ],
+   "trend": "laterale",
+   "score": -0.239,
+   "parts": {
+    "medie": -0.19,
+    "slancio": -0.54,
+    "rsi": -0.09,
+    "macd": -0.14
+   },
+   "result": null
+  },
+  {
+   "asset": "DOT",
+   "t": 1796065265,
+   "due": 1796151665,
+   "price": 0.587,
+   "sigma": 0.036987,
+   "r68": [
+    0.565685,
+    0.609118
+   ],
+   "r95": [
+    0.545952,
+    0.631134
+   ],
+   "trend": "laterale",
+   "score": 0.058,
+   "parts": {
+    "medie": -0.07,
+    "slancio": -0.06,
+    "rsi": 0.11,
+    "macd": 0.26
+   },
+   "result": null
+  },
+  {
+   "asset": "HYPE",
+   "t": 1796065265,
+   "due": 1796151665,
+   "price": 59.17,
+   "sigma": 0.047719,
+   "r68": [
+    56.412771,
+    62.061992
+   ],
+   "r95": [
+    53.886783,
+    64.971199
+   ],
+   "trend": "ribasso",
+   "score": -0.267,
+   "parts": {
+    "medie": 0.39,
+    "slancio": -0.43,
+    "rsi": -0.18,
+    "macd": -0.85
+   },
+   "result": null
   }
  ],
- "slot_previsioni": "2026-11-30 18",
- "tg_offset": 704565487,
+ "slot_previsioni": "2026-11-30 20",
+ "tg_offset": 704565488,
  "positions": [
   {
    "asset": "ZEC",
    "t": 1796063864,
    "entry": 707.932,
-   "last_price": 713.408,
+   "last_price": 711.271,
    "manual": true,
    "margin": 20.0
   },
@@ -496,7 +621,7 @@
    "asset": "DOT",
    "t": 1796065006,
    "entry": 0.5896,
-   "last_price": 0.5896,
+   "last_price": 0.587,
    "margin": 20.0,
    "manual": true
   },
@@ -504,7 +629,7 @@
    "asset": "HYPE",
    "t": 1796065006,
    "entry": 59.5,
-   "last_price": 59.5,
+   "last_price": 59.17,
    "margin": 20.0,
    "manual": true
   }
