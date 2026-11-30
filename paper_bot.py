@@ -4,6 +4,8 @@ Nessun ordine vero, nessun account, nessuna chiave dell'exchange.
 Uso:
   python paper_bot.py           avvia il bot (Ctrl+C per fermarlo; riparte da dove era rimasto)
   python paper_bot.py --once    un solo controllo, poi esce
+  python paper_bot.py --ascolta 600   per 600 secondi risponde subito ai comandi Telegram
+                                      (e ripete il controllo prezzi ogni poll_seconds), poi esce
   python paper_bot.py --reset   ricomincia da 100 EUR virtuali
 
 Notifiche Telegram (facoltative): copia .env.example in .env e inserisci token e chat id.
@@ -329,6 +331,27 @@ table{{width:100%;border-collapse:collapse;font-size:14px}}td,th{{padding:6px;bo
     DASHBOARD.write_text(page, encoding='utf-8')
 
 
+def listen(s, p, seconds):
+    """Resta acceso 'seconds' secondi: risponde ai comandi appena arrivano e ricontrolla i prezzi a intervalli."""
+    end = time.time() + seconds
+    next_check = time.time() + max(p['poll_seconds'], 120)
+    log(f'In ascolto dei comandi Telegram per {seconds} secondi.')
+    while time.time() < end - 5:
+        try:
+            wait = min(25, end - time.time(), next_check - time.time())
+            if wait > 1 and comandi.wait_for_message(s, sys.modules[__name__], wait):
+                comandi.process(s, p, sys.modules[__name__])
+                save_state(s)
+                write_dashboard(s, p)
+            if time.time() >= next_check:
+                next_check = time.time() + max(p['poll_seconds'], 120)
+                step(s, p)
+                log(f'Controllo fatto. Capitale {equity(s, p):.2f} EUR')
+        except Exception as exc:  # rete instabile: riprovo
+            log(f'Errore temporaneo in ascolto ({type(exc).__name__}: {exc}).')
+            time.sleep(5)
+
+
 def main():
     p = load_config()
     reset = '--reset' in sys.argv
@@ -344,6 +367,9 @@ def main():
         except Exception as exc:  # rete instabile: riprova al giro dopo
             log(f'Errore temporaneo ({type(exc).__name__}: {exc}); riprovo tra poco.')
         if '--once' in sys.argv:
+            break
+        if '--ascolta' in sys.argv:
+            listen(s, p, int(sys.argv[sys.argv.index('--ascolta') + 1]))
             break
         try:
             time.sleep(p['poll_seconds'])

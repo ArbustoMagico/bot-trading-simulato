@@ -1,9 +1,10 @@
 """Comandi Telegram per il bot simulato: /compra, /vendi, /stato, /aiuto.
 
-Il bot legge i messaggi a ogni controllo (su GitHub ogni 30 minuti), quindi la risposta puo' arrivare in ritardo.
+Su GitHub il bot resta in ascolto e risponde in pochi secondi (con --ascolta).
 Accetta comandi SOLO dalla chat salvata in TELEGRAM_CHAT_ID: chi scrive al bot da un'altra chat viene ignorato.
 """
 import json
+import time
 import urllib.parse
 import urllib.request
 from datetime import datetime
@@ -20,15 +21,26 @@ HELP = ('Comandi (soldi virtuali):\n'
         '/vendi tutte  - chiude tutto\n'
         '/stato  - capitale, posizioni aperte e condizioni d\'ingresso\n'
         '/aiuto  - questo elenco\n\n'
-        'Leggo i messaggi a ogni controllo (circa ogni 30 minuti): la risposta puo\' arrivare in ritardo '
-        'e il prezzo e\' quello del momento in cui la leggo.')
+        'Di solito rispondo in pochi secondi; a volte (mentre riparto) serve circa un minuto. '
+        'Il prezzo e\' quello del momento in cui leggo il comando.')
 
 
-def fetch_updates(token, offset):
-    q = urllib.parse.urlencode({'offset': offset, 'timeout': 0, 'allowed_updates': json.dumps(['message'])})
-    with urllib.request.urlopen(f'https://api.telegram.org/bot{token}/getUpdates?{q}', timeout=20) as resp:
+def fetch_updates(token, offset, wait=0):
+    """wait > 0: Telegram tiene aperta la richiesta fino a 'wait' secondi e risponde appena arriva un messaggio."""
+    q = urllib.parse.urlencode({'offset': offset, 'timeout': wait, 'allowed_updates': json.dumps(['message'])})
+    with urllib.request.urlopen(f'https://api.telegram.org/bot{token}/getUpdates?{q}', timeout=wait + 20) as resp:
         data = json.load(resp)
     return data.get('result', []) if data.get('ok') else []
+
+
+def wait_for_message(s, bot, seconds):
+    """Resta in ascolto fino a 'seconds' secondi; True se e' arrivato almeno un messaggio (non ancora letto)."""
+    env = bot.read_env()
+    token, chat = env.get('TELEGRAM_BOT_TOKEN'), env.get('TELEGRAM_CHAT_ID')
+    if not token or not chat:
+        time.sleep(seconds)  # niente Telegram: aspetto e basta
+        return False
+    return bool(fetch_updates(token, s.get('tg_offset', 0), wait=max(1, int(seconds))))
 
 
 def status(s, p, bot):

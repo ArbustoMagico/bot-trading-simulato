@@ -1,8 +1,8 @@
-﻿name: Bot simulato
+name: Bot simulato
 
 on:
   schedule:
-    - cron: '2-59/5 * * * *'  # ogni 5 minuti (a :02, :07, :12...: evita i minuti piu' affollati di GitHub)
+    - cron: '2-59/5 * * * *'  # riserva: di solito il bot lo avvia cron-job.org
   workflow_dispatch:           # pulsante "Run workflow" per lanciarlo a mano
 
 permissions:
@@ -17,7 +17,7 @@ concurrency:
 jobs:
   controllo:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
 
@@ -30,7 +30,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TZ: Europe/Rome
-        run: python paper_bot.py --once
+        run: python paper_bot.py --ascolta 600  # resta acceso ~10 minuti e risponde subito ai comandi
 
       - name: Salva lo stato del portafoglio virtuale
         run: |
