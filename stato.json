@@ -1,15 +1,8 @@
 {
  "start": 1796059741,
- "capital": 100,
+ "capital": 80.0,
  "start_capital": 100,
  "btc_start": 54207.2,
- "position": {
-  "asset": "ZEC",
-  "t": 1796063864,
-  "entry": 707.932,
-  "last_price": 707.932,
-  "manual": true
- },
  "trades": [],
  "equity": [
   [
@@ -458,5 +451,15 @@
   }
  ],
  "slot_previsioni": "2026-11-30 18",
- "tg_offset": 704565482
+ "tg_offset": 704565482,
+ "positions": [
+  {
+   "asset": "ZEC",
+   "t": 1796063864,
+   "entry": 707.932,
+   "last_price": 707.932,
+   "manual": true,
+   "margin": 20.0
+  }
+ ]
 }

@@ -35,9 +35,14 @@ Tutto si cambia in `config.json` (per esempio `"leverage": 1` o `"min_conditions
 
 Scrivi al bot (sempre soldi virtuali):
 
-- `/compra ZEC` compra subito quella moneta con tutto il capitale virtuale (poi stop loss e take profit come al solito)
-- `/vendi` chiude subito l'operazione aperta
-- `/stato` capitale, operazione aperta e condizioni d'ingresso
+- `/compra tutte` divide il capitale libero in parti uguali su tutte le monete
+- `/compra ZEC NEAR` divide il capitale libero tra le monete scritte
+- `/compra ZEC 20` investe 20 EUR su ZEC
+- `/vendi ZEC` chiude ZEC, `/vendi tutte` chiude tutto
+- `/stato` capitale, posizioni aperte e condizioni d'ingresso
+
+Si possono tenere fino a 5 monete insieme (`max_positions` in `config.json`). Anche il bot, quando trova un segnale,
+investe la sua quota (capitale libero diviso i posti ancora vuoti) invece di tutto il capitale.
 - `/aiuto` elenco dei comandi
 
 Su GitHub il bot legge i messaggi ogni 30 minuti: la risposta può arrivare in ritardo e il prezzo è quello del
