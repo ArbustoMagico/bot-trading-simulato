@@ -266,6 +266,11 @@
    1796071768,
    97.7698,
    98.7186
+  ],
+  [
+   1796071843,
+   97.7258,
+   98.7376
   ]
  ],
  "last_seen": {
@@ -699,7 +704,7 @@
    "asset": "ZEC",
    "t": 1796063864,
    "entry": 707.932,
-   "last_price": 711.761,
+   "last_price": 712.433,
    "manual": true,
    "margin": 20.0
   },
@@ -707,7 +712,7 @@
    "asset": "SUI",
    "t": 1796065006,
    "entry": 0.5967,
-   "last_price": 0.5994,
+   "last_price": 0.5987,
    "margin": 20.0,
    "manual": true
   },
@@ -715,7 +720,7 @@
    "asset": "DOT",
    "t": 1796065006,
    "entry": 0.5896,
-   "last_price": 0.5889,
+   "last_price": 0.5886,
    "margin": 20.0,
    "manual": true
   }
