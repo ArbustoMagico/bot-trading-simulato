@@ -1,0 +1,34 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="refresh" content="60">
+<title>Bot simulato</title><style>
+:root{--bg:#f6f5f2;--card:#fff;--fg:#1d1d1b;--muted:#77756f;--line:#e3e1dc;--ok:#1f7a4d;--bad:#b3261e;--bot:#3b5bdb;--btc:#c08a00}
+@media (prefers-color-scheme:dark){:root{--bg:#151514;--card:#1f1f1d;--fg:#ecebe7;--muted:#9a978f;--line:#33322f;--ok:#4cc38a;--bad:#ff6b5f;--bot:#7c9bff;--btc:#e0b034}}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,Segoe UI,sans-serif}
+main{max-width:860px;margin:0 auto;padding:24px 16px}h1{font-size:22px;margin:0 0 4px}
+.banner{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--btc);padding:8px 12px;border-radius:8px;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:16px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+.big{font-size:22px;font-weight:600}.muted{color:var(--muted)}.ok{color:var(--ok)}.bad{color:var(--bad)}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px;border-bottom:1px solid var(--line);text-align:left}
+.scroll{overflow-x:auto}svg{width:100%;height:auto}.axis{fill:var(--muted);font-size:11px}
+.line-bot{fill:none;stroke:var(--bot);stroke-width:2.5}.line-btc{fill:none;stroke:var(--btc);stroke-width:2;stroke-dasharray:5 4}
+.key{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:4px}
+</style></head><body><main>
+<h1>Bot di trading simulato</h1>
+<div class="muted">Avviato il 30/11 18:29 · ultimo controllo 30/11 19:10 · candele da 60 min · leva 3x</div>
+<div class="banner">SIMULAZIONE: soldi virtuali, prezzi reali di Kraken. Nessun ordine vero.</div>
+<div class="grid">
+<div class="card"><div class="muted">Capitale virtuale</div><div class="big">100.00 EUR</div></div>
+<div class="card"><div class="muted">Risultato</div><div class="big ok">+0.00 EUR</div></div>
+<div class="card"><div class="muted">Se avessi tenuto BTC</div><div class="big">99.33 EUR</div></div>
+<div class="card"><div class="muted">Operazioni</div><div class="big">0</div><div class="muted">vincenti 0, perdenti 0</div></div>
+</div>
+<div class="card"><b>Andamento</b> <span class="muted"><span class="key" style="background:var(--bot)"></span>bot
+<span class="key" style="background:var(--btc)"></span>tenere BTC</span><svg viewBox="0 0 760 240" role="img" aria-label="Andamento del capitale"><text x="30" y="16" class="axis">100.50 EUR</text><text x="30" y="232" class="axis">98.83 EUR</text><polyline points="30.0,83.8 408.5,92.2 425.5,98.8 442.8,104.2 459.9,97.9 476.9,86.6 494.2,93.2 511.2,100.1 541.0,97.6 558.1,93.9 575.4,113.5 592.4,125.0 609.7,125.4 627.0,131.6 644.0,146.0 661.3,152.3 678.4,144.5 695.7,146.8 713.0,153.5 730.0,156.2" class="line-btc"/><polyline points="30.0,83.8 408.5,83.8 425.5,83.8 442.8,83.8 459.9,83.8 476.9,83.8 494.2,83.8 511.2,83.8 541.0,83.8 558.1,83.8 575.4,83.8 592.4,83.8 609.7,83.8 627.0,83.8 644.0,83.8 661.3,83.8 678.4,83.8 695.7,83.8 713.0,83.8 730.0,83.8" class="line-bot"/></svg></div>
+<div class="card" style="margin-top:10px"><b>Posizione</b><br>Nessuna posizione aperta: il bot aspetta un segnale.</div>
+<div class="card scroll" style="margin-top:10px"><b>Condizioni d'ingresso (ultima candela chiusa)</b>
+<table><tr><th>Moneta</th><th>Prezzo EUR</th><th>RSI &lt; 32</th><th>Incrocio MACD</th><th>Volume &gt; x1.25</th></tr><tr><td>SOL</td><td>65.20</td><td>49 <span class="muted">no</span></td><td><span class="muted">no</span></td><td>x0.92 <span class="muted">no</span></td></tr><tr><td>ETH</td><td>1,503.72</td><td>44 <span class="muted">no</span></td><td><span class="muted">no</span></td><td>x1.65 <span class="ok">si</span></td></tr><tr><td>BTC</td><td>54,178.90</td><td>43 <span class="muted">no</span></td><td><span class="muted">no</span></td><td>x0.88 <span class="muted">no</span></td></tr><tr><td>ZEC</td><td>709.69</td><td>59 <span class="muted">no</span></td><td><span class="ok">si</span></td><td>x0.65 <span class="muted">no</span></td></tr><tr><td>NEAR</td><td>2.75</td><td>56 <span class="muted">no</span></td><td><span class="muted">no</span></td><td>x0.35 <span class="muted">no</span></td></tr><tr><td>SUI</td><td>0.60</td><td>51 <span class="muted">no</span></td><td><span class="muted">no</span></td><td>x0.20 <span class="muted">no</span></td></tr><tr><td>DOT</td><td>0.59</td><td>54 <span class="muted">no</span></td><td><span class="muted">no</span></td><td>x2.79 <span class="ok">si</span></td></tr><tr><td>HYPE</td><td>59.65</td><td>50 <span class="muted">no</span></td><td><span class="muted">no</span></td><td>x0.93 <span class="muted">no</span></td></tr></table>
+<div class="muted">Il bot compra quando almeno 3 condizioni su 3 sono vere.</div></div>
+<div class="card scroll" style="margin-top:10px"><b>Storico operazioni</b>
+<table><tr><th>Entrata</th><th>Uscita</th><th>Moneta</th><th>Prezzo in</th><th>Prezzo out</th><th>Motivo</th><th>EUR</th></tr><tr><td colspan="7" class="muted">Ancora nessuna operazione.</td></tr></table></div>
+</main></body></html>
