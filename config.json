@@ -3,6 +3,7 @@
   "interval_minutes": 60,
   "capital": 100,
   "leverage": 3,
+  "max_positions": 5,
   "rsi_max": 32,
   "rsi_lookback": 3,
   "cross_lookback": 2,

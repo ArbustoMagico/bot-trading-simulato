@@ -90,14 +90,27 @@ def flush_queue(s, p):
 # ---------- stato ----------
 
 def new_state(p):
+    # 'capital' = soldi virtuali liberi; ogni posizione aperta ha il suo 'margin' (la quota investita)
     return {'start': now(), 'capital': p['capital'], 'start_capital': p['capital'],
-            'btc_start': kraken.last_price('BTC'), 'position': None, 'trades': [],
+            'btc_start': kraken.last_price('BTC'), 'positions': [], 'trades': [],
             'equity': [], 'last_seen': {}, 'checks': {}}
+
+
+def migrate(s):
+    """Stato della versione 'una posizione alla volta' -> lista di posizioni."""
+    if 'positions' not in s:
+        old = s.pop('position', None)
+        s['positions'] = []
+        if old:
+            s['positions'].append(dict(old, margin=s['capital']))
+            s['capital'] = 0.0
+    s.pop('position', None)
+    return s
 
 
 def load_state(p, reset=False):
     if STATE.exists() and not reset:
-        return json.loads(STATE.read_text(encoding='utf-8'))
+        return migrate(json.loads(STATE.read_text(encoding='utf-8')))
     return new_state(p)
 
 
@@ -113,39 +126,56 @@ def fp(x):
     return f'{x:,.4f}' if x < 1 else f'{x:,.2f}'
 
 
-def open_position(s, p, asset, price, manual=False):
-    """Apre l'operazione virtuale e restituisce il messaggio da inviare."""
-    s['position'] = dict(asset=asset, t=now(), entry=price, last_price=price, manual=manual)
+def find_position(s, asset):
+    return next((x for x in s['positions'] if x['asset'] == asset), None)
+
+
+def position_value(pos, p):
+    return max(pos['margin'] * (1 + p['leverage'] * (pos['last_price'] / pos['entry'] - 1)), 0)
+
+
+def open_position(s, p, asset, price, amount, manual=False):
+    """Investe 'amount' EUR virtuali (presi dal capitale libero) su una moneta. Restituisce il messaggio."""
+    amount = round(min(amount, s['capital']), 2)
+    s['capital'] = round(s['capital'] - amount, 6)
+    s['positions'].append(dict(asset=asset, t=now(), entry=price, last_price=price, margin=amount, manual=manual))
     tp, sl = exit_prices(price, p)
-    msg = (f'COMPRA {asset}{" (manuale)" if manual else ""} a {fp(price)} EUR con tutti i {s["capital"]:.2f} EUR, '
+    msg = (f'COMPRA {asset}{" (manuale)" if manual else ""} a {fp(price)} EUR con {amount:.2f} EUR, '
            f'leva {p["leverage"]}x\nTake profit {fp(tp)} | Stop loss {fp(sl)}')
     log(msg.replace('\n', ' | '))
     return msg
 
 
-def close_position(s, p, price, why):
-    """Chiude l'operazione virtuale e restituisce il messaggio da inviare."""
-    pos = s['position']
+def close_position(s, p, pos, price, why):
+    """Chiude una posizione virtuale e restituisce il messaggio da inviare."""
     hours = (now() - pos['t']) / 3600
-    new_cap, pnl, fees = close_trade(s['capital'], pos['entry'], price, hours, p)
+    back, pnl, fees = close_trade(pos['margin'], pos['entry'], price, hours, p)
     s['trades'].append(dict(asset=pos['asset'], t_in=pos['t'], t_out=now(), entry=pos['entry'], exit=price,
                             why=why, pnl=round(pnl, 4), fees=round(fees, 4), leverage=p['leverage'],
-                            manual=bool(pos.get('manual'))))
-    s['capital'], s['position'] = new_cap, None
+                            margin=pos['margin'], manual=bool(pos.get('manual'))))
+    s['positions'].remove(pos)
+    s['capital'] = round(s['capital'] + back, 6)
+    pos['last_price'] = price
     msg = (f'VENDI {pos["asset"]} ({why}) a {fp(price)} EUR\n'
-           f'Risultato: {pnl:+.2f} EUR (commissioni {fees:.2f})\nCapitale virtuale: {new_cap:.2f} EUR')
+           f'Risultato: {pnl:+.2f} EUR (commissioni {fees:.2f})\nCapitale virtuale totale: {equity(s, p):.2f} EUR')
     log(msg.replace('\n', ' | '))
     return msg
 
 
-def check_exit(s, p):
-    pos = s['position']
-    price = kraken.last_price(pos['asset'])
-    tp, sl = exit_prices(pos['entry'], p)
-    why = 'take profit' if price >= tp else 'stop loss' if price <= sl else None
-    pos['last_price'] = price
-    if why:
-        notify_trade(s, p, close_position(s, p, price, why))
+def check_exits(s, p):
+    for pos in list(s['positions']):
+        price = kraken.last_price(pos['asset'])
+        pos['last_price'] = price
+        tp, sl = exit_prices(pos['entry'], p)
+        why = 'take profit' if price >= tp else 'stop loss' if price <= sl else None
+        if why:
+            notify_trade(s, p, close_position(s, p, pos, price, why))
+
+
+def auto_amount(s, p):
+    """Il bot divide il capitale libero tra i posti ancora vuoti (max_positions)."""
+    free_slots = p.get('max_positions', 1) - len(s['positions'])
+    return s['capital'] / free_slots if free_slots > 0 else 0
 
 
 def check_entries(s, p):
@@ -157,18 +187,19 @@ def check_entries(s, p):
         s['checks'][asset] = dict(res, t=cs[i]['t'], price=cs[i]['c'])
         fresh = cs[i]['t'] > s['last_seen'].get(asset, 0)
         s['last_seen'][asset] = cs[i]['t']
-        if s['position'] is None and fresh and res['ok'] and s['capital'] > 0 and not trading_time(p):
+        if not (fresh and res['ok']) or find_position(s, asset):
+            continue
+        amount = auto_amount(s, p)
+        if amount < 1:
+            log(f'Segnale su {asset} ignorato: nessun capitale libero.')
+        elif not trading_time(p):
             log(f'Segnale su {asset} ignorato: di notte il bot non compra.')
-        elif s['position'] is None and fresh and res['ok'] and s['capital'] > 0:
-            notify_trade(s, p, open_position(s, p, asset, kraken.last_price(asset)))
+        else:
+            notify_trade(s, p, open_position(s, p, asset, kraken.last_price(asset), amount))
 
 
 def equity(s, p):
-    pos = s['position']
-    if not pos:
-        return s['capital']
-    lev = p['leverage']
-    return max(s['capital'] * (1 + lev * (pos['last_price'] / pos['entry'] - 1)), 0)
+    return s['capital'] + sum(position_value(x, p) for x in s['positions'])
 
 
 def step(s, p):
@@ -177,8 +208,7 @@ def step(s, p):
         comandi.process(s, p, sys.modules[__name__])
     except Exception as exc:  # Telegram irraggiungibile: riprovo al prossimo controllo
         log(f'Comandi Telegram non letti ({type(exc).__name__}: {exc}).')
-    if s['position']:
-        check_exit(s, p)
+    check_exits(s, p)
     check_entries(s, p)
     btc_now = kraken.last_price('BTC')
     s['equity'].append([now(), round(equity(s, p), 4), round(s['start_capital'] * btc_now / s['btc_start'], 4)])
@@ -240,9 +270,15 @@ def write_dashboard(s, p):
     trades = s['trades']
     wins = sum(t['pnl'] > 0 for t in trades)
     btc_hold = s['equity'][-1][2] if s['equity'] else s['start_capital']
-    pos = s['position']
-    pos_html = (f'<b>{pos["asset"]}</b> comprato a {pos["entry"]:,.2f} EUR il {fmt_t(pos["t"])}, '
-                f'ora {pos["last_price"]:,.2f} EUR' if pos else 'Nessuna posizione aperta: il bot aspetta un segnale.')
+    pos_rows = ''.join(
+        f'<tr><td>{x["asset"]}{" (tua)" if x.get("manual") else ""}</td><td>{fmt_t(x["t"])}</td>'
+        f'<td>{x["margin"]:.2f}</td><td>{fp(x["entry"])}</td><td>{fp(x["last_price"])}</td>'
+        f'<td class="{"ok" if position_value(x, p) >= x["margin"] else "bad"}">{position_value(x, p) - x["margin"]:+.2f}</td></tr>'
+        for x in s['positions'])
+    pos_html = (f'<div class="scroll"><table><tr><th>Moneta</th><th>Comprata</th><th>Investiti EUR</th><th>Prezzo in</th>'
+                f'<th>Prezzo ora</th><th>EUR</th></tr>{pos_rows}</table></div>'
+                f'<div class="muted">Capitale libero: {s["capital"]:.2f} EUR</div>'
+                if s['positions'] else 'Nessuna posizione aperta: il bot aspetta un segnale.')
     yes = '<span class="ok">si</span>'
     no = '<span class="muted">no</span>'
     rows_checks = ''.join(
@@ -282,7 +318,7 @@ table{{width:100%;border-collapse:collapse;font-size:14px}}td,th{{padding:6px;bo
 </div>
 <div class="card"><b>Andamento</b> <span class="muted"><span class="key" style="background:var(--bot)"></span>bot
 <span class="key" style="background:var(--btc)"></span>tenere BTC</span>{svg_chart(s['equity'])}</div>
-<div class="card" style="margin-top:10px"><b>Posizione</b><br>{pos_html}</div>
+<div class="card" style="margin-top:10px"><b>Posizioni aperte</b><br>{pos_html}</div>
 <div class="card scroll" style="margin-top:10px"><b>Condizioni d'ingresso (ultima candela chiusa)</b>
 <table><tr><th>Moneta</th><th>Prezzo EUR</th><th>RSI &lt; {p['rsi_max']}</th><th>Incrocio MACD</th><th>Volume &gt; x{1 + p['vol_boost']:.2f}</th></tr>{rows_checks}</table>
 <div class="muted">Il bot compra quando almeno {p['min_conditions']} condizioni su 3 sono vere.</div></div>
@@ -303,8 +339,8 @@ def main():
     while True:
         try:
             step(s, p)
-            pos = s['position']
-            log(f'Controllo fatto. Capitale {equity(s, p):.2f} EUR' + (f', posizione aperta su {pos["asset"]}' if pos else ''))
+            open_assets = ', '.join(x['asset'] for x in s['positions'])
+            log(f'Controllo fatto. Capitale {equity(s, p):.2f} EUR' + (f', aperte: {open_assets}' if open_assets else ''))
         except Exception as exc:  # rete instabile: riprova al giro dopo
             log(f'Errore temporaneo ({type(exc).__name__}: {exc}); riprovo tra poco.')
         if '--once' in sys.argv:

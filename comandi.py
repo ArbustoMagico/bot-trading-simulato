@@ -1,4 +1,4 @@
-"""Comandi Telegram per il bot simulato: /compra MONETA, /vendi, /stato, /aiuto.
+"""Comandi Telegram per il bot simulato: /compra, /vendi, /stato, /aiuto.
 
 Il bot legge i messaggi a ogni controllo (su GitHub ogni 30 minuti), quindi la risposta puo' arrivare in ritardo.
 Accetta comandi SOLO dalla chat salvata in TELEGRAM_CHAT_ID: chi scrive al bot da un'altra chat viene ignorato.
@@ -12,9 +12,12 @@ import kraken
 from strategy import exit_prices
 
 HELP = ('Comandi (soldi virtuali):\n'
-        '/compra ZEC  - compra subito una moneta con tutto il capitale virtuale\n'
-        '/vendi  - chiude subito l\'operazione aperta\n'
-        '/stato  - capitale, operazione aperta e condizioni d\'ingresso\n'
+        '/compra tutte  - divide il capitale libero in parti uguali su tutte le monete\n'
+        '/compra ZEC NEAR  - divide il capitale libero tra le monete scritte\n'
+        '/compra ZEC 20  - investe 20 EUR su ZEC\n'
+        '/vendi ZEC  - chiude ZEC\n'
+        '/vendi tutte  - chiude tutto\n'
+        '/stato  - capitale, posizioni aperte e condizioni d\'ingresso\n'
         '/aiuto  - questo elenco\n\n'
         'Leggo i messaggi a ogni controllo (circa ogni 30 minuti): la risposta puo\' arrivare in ritardo '
         'e il prezzo e\' quello del momento in cui la leggo.')
@@ -28,24 +31,22 @@ def fetch_updates(token, offset):
 
 
 def status(s, p, bot):
-    pos = s['position']
-    if pos:
-        pos['last_price'] = kraken.last_price(pos['asset'])
-    lines = [f'Capitale virtuale: {bot.equity(s, p):.2f} EUR (partito da {s["start_capital"]:.2f})']
-    if pos:
-        price = pos['last_price']
-        tp, sl = exit_prices(pos['entry'], p)
-        move = (price / pos['entry'] - 1) * p['leverage'] * 100
-        lines.append(f'Aperta: {pos["asset"]}{" (manuale)" if pos.get("manual") else ""} comprata a '
-                     f'{bot.fp(pos["entry"])}, ora {bot.fp(price)} ({move:+.1f}% sul capitale)\n'
-                     f'Take profit {bot.fp(tp)} | Stop loss {bot.fp(sl)}')
-    else:
-        lines.append('Nessuna operazione aperta.')
+    for x in s['positions']:
+        x['last_price'] = kraken.last_price(x['asset'])
+    lines = [f'Capitale virtuale: {bot.equity(s, p):.2f} EUR (partito da {s["start_capital"]:.2f}), '
+             f'di cui liberi {s["capital"]:.2f}']
+    for x in s['positions']:
+        tp, sl = exit_prices(x['entry'], p)
+        gain = bot.position_value(x, p) - x['margin']
+        lines.append(f'{x["asset"]}{" (tua)" if x.get("manual") else ""}: {x["margin"]:.2f} EUR a {bot.fp(x["entry"])}, '
+                     f'ora {bot.fp(x["last_price"])} ({gain:+.2f} EUR) | TP {bot.fp(tp)} | SL {bot.fp(sl)}')
+    if not s['positions']:
+        lines.append('Nessuna posizione aperta.')
     trades = s['trades']
     if trades:
         man = [t for t in trades if t.get('manual')]
         auto = [t for t in trades if not t.get('manual')]
-        lines.append(f'Operazioni: {len(trades)} | del bot {sum(t["pnl"] for t in auto):+.2f} EUR | '
+        lines.append(f'Operazioni chiuse: {len(trades)} | del bot {sum(t["pnl"] for t in auto):+.2f} EUR | '
                      f'tue {sum(t["pnl"] for t in man):+.2f} EUR')
     for a, c in s.get('checks', {}).items():
         lines.append(f'{a}: {bot.fp(c["price"])} EUR, RSI {(c["rsi"] or 0):.0f}, '
@@ -53,27 +54,66 @@ def status(s, p, bot):
     return '\n'.join(lines)
 
 
+def parse_targets(args, p):
+    """Restituisce (monete, importo per moneta o None, errore)."""
+    amount = None
+    if args and args[-1].replace(',', '.').replace('.', '', 1).isdigit():
+        amount = float(args[-1].replace(',', '.'))
+        args = args[:-1]
+    if not args:
+        return [], amount, 'Scrivi anche la moneta, per esempio: /compra ZEC oppure /compra tutte'
+    if len(args) == 1 and args[0].lower() in ('tutte', 'tutto', 'all'):
+        return list(p['assets']), amount, None
+    assets = [a.upper().strip(',') for a in args]
+    unknown = [a for a in assets if a not in kraken.PAIRS]
+    if unknown:
+        return [], amount, f'Non conosco {", ".join(unknown)}. Monete disponibili: ' + ', '.join(kraken.PAIRS)
+    return list(dict.fromkeys(assets)), amount, None
+
+
+def buy(args, s, p, bot):
+    assets, amount, err = parse_targets(args, p)
+    if err:
+        return [err]
+    held = [a for a in assets if bot.find_position(s, a)]
+    todo = [a for a in assets if a not in held]
+    out = [f'{a}: ce l\'hai gia\'.' for a in held]
+    if not todo:
+        return out
+    each = amount if amount else s['capital'] / len(todo)
+    if each * len(todo) > s['capital'] + 0.01:
+        return out + [f'Non bastano i soldi: liberi {s["capital"]:.2f} EUR, servirebbero {each * len(todo):.2f}.']
+    if each < 1:
+        return out + [f'Capitale libero troppo basso ({s["capital"]:.2f} EUR). Prima /vendi qualcosa.']
+    for a in todo:
+        out.append(bot.open_position(s, p, a, kraken.last_price(a), each, manual=True))
+    return out
+
+
+def sell(args, s, p, bot):
+    if not s['positions']:
+        return ['Non c\'e\' nessuna posizione aperta.']
+    if not args or (len(args) == 1 and args[0].lower() in ('tutte', 'tutto', 'all')):
+        targets = list(s['positions'])
+    else:
+        names = [a.upper().strip(',') for a in args]
+        targets = [x for x in s['positions'] if x['asset'] in names]
+        missing = [n for n in names if not bot.find_position(s, n)]
+        if missing and not targets:
+            return [f'Non hai {", ".join(missing)} aperte. Aperte: ' + ', '.join(x['asset'] for x in s['positions'])]
+    return [bot.close_position(s, p, x, kraken.last_price(x['asset']), 'vendita manuale') for x in targets]
+
+
 def handle(text, s, p, bot):
     parts = text.strip().split()
     cmd = parts[0].lower().split('@')[0] if parts else ''
     if cmd == '/compra':
-        if len(parts) < 2:
-            return 'Scrivi anche la moneta, per esempio: /compra ZEC\nMonete: ' + ', '.join(p['assets'])
-        asset = parts[1].upper()
-        if asset not in kraken.PAIRS:
-            return f'Non conosco {asset}. Monete disponibili: ' + ', '.join(kraken.PAIRS)
-        if s['position']:
-            return f'C\'e\' gia\' un\'operazione aperta su {s["position"]["asset"]}: prima /vendi.'
-        if s['capital'] <= 0:
-            return 'Il capitale virtuale e\' finito. Per ricominciare serve un reset.'
-        return bot.open_position(s, p, asset, kraken.last_price(asset), manual=True)
+        return buy(parts[1:], s, p, bot)
     if cmd == '/vendi':
-        if not s['position']:
-            return 'Non c\'e\' nessuna operazione aperta.'
-        return bot.close_position(s, p, kraken.last_price(s['position']['asset']), 'vendita manuale')
+        return sell(parts[1:], s, p, bot)
     if cmd == '/stato':
-        return status(s, p, bot)
-    return HELP
+        return [status(s, p, bot)]
+    return [HELP]
 
 
 def process(s, p, bot):
@@ -82,8 +122,7 @@ def process(s, p, bot):
     token, chat = env.get('TELEGRAM_BOT_TOKEN'), env.get('TELEGRAM_CHAT_ID')
     if not token or not chat:
         return
-    updates = fetch_updates(token, s.get('tg_offset', 0))
-    for u in updates:
+    for u in fetch_updates(token, s.get('tg_offset', 0)):
         s['tg_offset'] = u['update_id'] + 1
         msg = u.get('message') or {}
         text = msg.get('text', '')
@@ -92,9 +131,11 @@ def process(s, p, bot):
         sent = datetime.fromtimestamp(msg.get('date', 0))
         bot.log(f'Comando ricevuto: {text!r} (scritto alle {sent:%H:%M})')
         try:
-            reply = handle(text, s, p, bot)
+            replies = handle(text, s, p, bot)
         except Exception as exc:
-            reply = f'Non sono riuscito a eseguire il comando ({type(exc).__name__}). Riprova tra poco.'
-        if text.split()[0].lower() in ('/compra', '/vendi') and reply.startswith(('COMPRA', 'VENDI')):
-            reply = f'[SIMULAZIONE] {reply}\n(comando delle {sent:%H:%M}, eseguito alle {datetime.now():%H:%M})'
-        bot.notify(reply)
+            replies = [f'Non sono riuscito a eseguire il comando ({type(exc).__name__}). Riprova tra poco.']
+        body = '\n\n'.join(replies)
+        if any(r.startswith(('COMPRA', 'VENDI')) for r in replies):
+            body = (f'[SIMULAZIONE] {body}\n\n(comando delle {sent:%H:%M}, eseguito alle {datetime.now():%H:%M}; '
+                    f'capitale totale {bot.equity(s, p):.2f} EUR, liberi {s["capital"]:.2f})')
+        bot.notify(body)
