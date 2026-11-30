@@ -7,13 +7,12 @@
 """
 import math
 import statistics
-from datetime import datetime, timedelta
+from datetime import datetime
 
 import kraken
 from strategy import ema, indicators
 
 HORIZON = 24 * 3600
-SLOTS = (8, 20)          # orari dei messaggi (ora italiana)
 LATERAL = 0.3            # movimento sotto 0,3 deviazioni standard = "laterale"
 
 
@@ -21,14 +20,10 @@ def clip(x):
     return max(-1.0, min(1.0, x))
 
 
-def current_slot(now=None):
-    """'2026-11-30 08' tra le 8 e le 20, '2026-11-30 20' dopo le 20 (e fino alle 8 del giorno dopo)."""
+def current_slot(every_hours, now=None):
+    """Una previsione ogni N ore (ora italiana): '2026-11-30 14' vale dalle 14:00 alle 15:59 con N = 2."""
     now = now or datetime.now()
-    if now.hour >= SLOTS[1]:
-        return f'{now:%Y-%m-%d} {SLOTS[1]:02d}'
-    if now.hour >= SLOTS[0]:
-        return f'{now:%Y-%m-%d} {SLOTS[0]:02d}'
-    return f'{now - timedelta(days=1):%Y-%m-%d} {SLOTS[1]:02d}'
+    return f'{now:%Y-%m-%d} {now.hour // every_hours * every_hours:02d}'
 
 
 def forecast(asset, cs, price, t):
@@ -103,7 +98,7 @@ def update(s, p, notify, log):
     """Chiamata a ogni controllo del bot. Valuta le previsioni scadute e ne fa di nuove agli orari fissati."""
     fs = s.setdefault('previsioni', [])
     now_t = int(datetime.now().timestamp())
-    slot = current_slot()
+    slot = current_slot(p.get('forecast_every_hours', 2))
     pending = [f for f in fs if f['result'] is None and f['due'] <= now_t]
     if not pending and s.get('slot_previsioni') == slot:
         return
@@ -124,7 +119,7 @@ def update(s, p, notify, log):
             new.append(forecast(asset, cs(asset), kraken.last_price(asset), now_t))
         fs.extend(new)
         s['slot_previsioni'] = slot
-    s['previsioni'] = fs[-400:]
+    s['previsioni'] = fs[-1500:]
     if new:
         to_report = [f for f in fs if f['result'] and not f.get('reported')]
         msg = message(new, to_report, scorecard(fs))

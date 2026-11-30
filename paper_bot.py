@@ -65,6 +65,27 @@ def notify(text):
         log(f'Telegram non raggiungibile ({type(exc).__name__}); continuo senza notifica.')
 
 
+def trading_time(p, at=None):
+    """True tra trading_hours[0] e trading_hours[1] (ora italiana): solo allora compra e scrive di compra/vendi."""
+    start, end = p.get('trading_hours', ['00:00', '24:00'])
+    hhmm = (at or datetime.now()).strftime('%H:%M')
+    return start <= hhmm < end
+
+
+def notify_trade(s, p, text):
+    """Messaggi di compra/vendi: subito se siamo nell'orario, altrimenti in coda fino al mattino."""
+    if trading_time(p):
+        notify('[SIMULAZIONE] ' + text)
+    else:
+        s.setdefault('coda', []).append(f'{datetime.now():%H:%M} {text}')
+
+
+def flush_queue(s, p):
+    if s.get('coda') and trading_time(p):
+        notify('[SIMULAZIONE] Mentre dormivi:\n\n' + '\n\n'.join(s['coda']))
+        s['coda'] = []
+
+
 # ---------- stato ----------
 
 def new_state(p):
@@ -103,7 +124,7 @@ def check_exit(s, p):
     msg = (f'VENDI {pos["asset"]} ({why}) a {price:,.2f} EUR\n'
            f'Risultato: {pnl:+.2f} EUR (commissioni {fees:.2f})\nCapitale virtuale: {new_cap:.2f} EUR')
     log(msg.replace('\n', ' | '))
-    notify('[SIMULAZIONE] ' + msg)
+    notify_trade(s, p, msg)
 
 
 def check_entries(s, p):
@@ -115,14 +136,16 @@ def check_entries(s, p):
         s['checks'][asset] = dict(res, t=cs[i]['t'], price=cs[i]['c'])
         fresh = cs[i]['t'] > s['last_seen'].get(asset, 0)
         s['last_seen'][asset] = cs[i]['t']
-        if s['position'] is None and fresh and res['ok'] and s['capital'] > 0:
+        if s['position'] is None and fresh and res['ok'] and s['capital'] > 0 and not trading_time(p):
+            log(f'Segnale su {asset} ignorato: di notte il bot non compra.')
+        elif s['position'] is None and fresh and res['ok'] and s['capital'] > 0:
             price = kraken.last_price(asset)
             s['position'] = dict(asset=asset, t=now(), entry=price, last_price=price)
             tp, sl = exit_prices(price, p)
             msg = (f'COMPRA {asset} a {price:,.2f} EUR con tutti i {s["capital"]:.2f} EUR, leva {p["leverage"]}x\n'
                    f'Take profit {tp:,.2f} | Stop loss {sl:,.2f}')
             log(msg.replace('\n', ' | '))
-            notify('[SIMULAZIONE] ' + msg)
+            notify_trade(s, p, msg)
 
 
 def equity(s, p):
@@ -134,6 +157,7 @@ def equity(s, p):
 
 
 def step(s, p):
+    flush_queue(s, p)
     if s['position']:
         check_exit(s, p)
     check_entries(s, p)
@@ -173,7 +197,7 @@ def svg_chart(points):
 def forecast_html(s):
     fs = s.get('previsioni', [])
     if not fs:
-        return '<p class="muted">Le previsioni compaiono al prossimo orario (8:00 o 20:00).</p>'
+        return '<p class="muted">Le previsioni compaiono entro 2 ore.</p>'
     last_t = max(f['t'] for f in fs)
     fp = previsioni.fmt_price
     rows = ''.join(

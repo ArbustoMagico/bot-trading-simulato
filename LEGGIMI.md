@@ -24,7 +24,14 @@ Il bot funziona solo finché il PC è acceso e la finestra resta aperta; se lo c
 
 Tutto si cambia in `config.json` (per esempio `"leverage": 1` o `"min_conditions": 2`).
 
-## Previsioni teoriche (alle 8:00 e alle 20:00)
+## Orari
+
+- **Compra/vendi: solo dalle 6:50 alle 23:30.** Di notte il bot non apre nuove operazioni, ma se ne ha una aperta
+  stop loss e take profit continuano a funzionare; il messaggio "Mentre dormivi" arriva al primo controllo dopo le 6:50.
+- **Previsioni: ogni 2 ore, giorno e notte.**
+- Si cambiano in `config.json`: `trading_hours` e `forecast_every_hours`.
+
+## Previsioni teoriche (ogni 2 ore)
 
 Solo didattiche: non guidano il bot e non sono consigli. Per ogni moneta, a 24 ore:
 
