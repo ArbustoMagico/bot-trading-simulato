@@ -107,6 +107,7 @@ def check_exit(s, p):
 
 
 def check_entries(s, p):
+    s['checks'] = {a: c for a, c in s['checks'].items() if a in p['assets']}
     for asset in p['assets']:
         cs = kraken.candles(asset, p['interval_minutes'])
         i = len(cs) - 1
