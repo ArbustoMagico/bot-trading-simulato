@@ -14,6 +14,7 @@ from strategy import exit_prices
 HELP = ('Comandi (soldi virtuali):\n'
         '/compra tutte  - divide il capitale libero in parti uguali su tutte le monete\n'
         '/compra ZEC NEAR  - divide il capitale libero tra le monete scritte\n'
+        '/compra ZEC  - una sola moneta: investe la sua quota (liberi diviso i posti vuoti)\n'
         '/compra ZEC 20  - investe 20 EUR su ZEC\n'
         '/vendi ZEC  - chiude ZEC\n'
         '/vendi tutte  - chiude tutto\n'
@@ -80,7 +81,12 @@ def buy(args, s, p, bot):
     out = [f'{a}: ce l\'hai gia\'.' for a in held]
     if not todo:
         return out
-    each = amount if amount else s['capital'] / len(todo)
+    if amount:
+        each = amount
+    elif len(todo) == 1:  # una sola moneta: solo la sua quota (capitale libero diviso i posti ancora vuoti)
+        each = bot.auto_amount(s, p)
+    else:
+        each = s['capital'] / len(todo)
     if each * len(todo) > s['capital'] + 0.01:
         return out + [f'Non bastano i soldi: liberi {s["capital"]:.2f} EUR, servirebbero {each * len(todo):.2f}.']
     if each < 1:

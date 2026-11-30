@@ -37,6 +37,7 @@ Scrivi al bot (sempre soldi virtuali):
 
 - `/compra tutte` divide il capitale libero in parti uguali su tutte le monete
 - `/compra ZEC NEAR` divide il capitale libero tra le monete scritte
+- `/compra ZEC` una sola moneta: investe la sua quota (capitale libero diviso i posti ancora vuoti)
 - `/compra ZEC 20` investe 20 EUR su ZEC
 - `/vendi ZEC` chiude ZEC, `/vendi tutte` chiude tutto
 - `/stato` capitale, posizioni aperte e condizioni d'ingresso
