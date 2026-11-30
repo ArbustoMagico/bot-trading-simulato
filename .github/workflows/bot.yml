@@ -2,7 +2,7 @@
 
 on:
   schedule:
-    - cron: '*/30 * * * *'  # ogni 30 minuti (repo privato: ~1.440 dei 2.000 minuti gratuiti al mese)
+    - cron: '7,37 * * * *'  # ogni 30 minuti, a :07 e :37 (a :00 e :30 GitHub e' piu' carico e ritarda)
   workflow_dispatch:         # pulsante "Run workflow" per lanciarlo a mano
 
 permissions:
