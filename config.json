@@ -15,6 +15,6 @@
   "margin_open_fee": 0.0002,
   "rollover_fee_4h": 0.0002,
   "poll_seconds": 60,
-  "trading_hours": ["06:50", "23:30"],
+  "trading_hours": ["00:00", "24:00"],
   "forecast_every_hours": 2
 }

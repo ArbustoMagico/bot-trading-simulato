@@ -33,7 +33,7 @@ Tutto si cambia in `config.json` (per esempio `"leverage": 1` o `"min_conditions
 
 ## Orari
 
-- **Compra/vendi: solo dalle 6:50 alle 23:30.** Di notte il bot non apre nuove operazioni, ma se ne ha una aperta
+- **Compra/vendi: tutto il giorno (24 ore su 24).** (prima era 6:50-23:30) Di notte il bot non apre nuove operazioni, ma se ne ha una aperta
   stop loss e take profit continuano a funzionare; il messaggio "Mentre dormivi" arriva al primo controllo dopo le 6:50.
 - **Previsioni: ogni 2 ore, giorno e notte.**
 - Si cambiano in `config.json`: `trading_hours` e `forecast_every_hours`.
