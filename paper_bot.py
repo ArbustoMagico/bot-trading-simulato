@@ -19,6 +19,7 @@ from datetime import datetime
 from pathlib import Path
 
 import kraken
+import previsioni
 from strategy import close_trade, entry_check, exit_prices, indicators, load_config
 
 HERE = Path(__file__).parent
@@ -138,6 +139,10 @@ def step(s, p):
     btc_now = kraken.last_price('BTC')
     s['equity'].append([now(), round(equity(s, p), 4), round(s['start_capital'] * btc_now / s['btc_start'], 4)])
     s['equity'] = s['equity'][-5000:]
+    try:
+        previsioni.update(s, p, notify, log)
+    except Exception as exc:  # le previsioni non devono mai bloccare il bot
+        log(f'Previsioni non riuscite ({type(exc).__name__}: {exc}).')
     save_state(s)
     write_dashboard(s, p)
 
@@ -162,6 +167,28 @@ def svg_chart(points):
             f'<text x="{pad}" y="16" class="axis">{hi:.2f} EUR</text>'
             f'<text x="{pad}" y="{h - 8}" class="axis">{lo:.2f} EUR</text>'
             f'<polyline points="{btc}" class="line-btc"/><polyline points="{bot}" class="line-bot"/></svg>')
+
+
+def forecast_html(s):
+    fs = s.get('previsioni', [])
+    if not fs:
+        return '<p class="muted">Le previsioni compaiono al prossimo orario (8:00 o 20:00).</p>'
+    last_t = max(f['t'] for f in fs)
+    fp = previsioni.fmt_price
+    rows = ''.join(
+        f'<tr><td>{f["asset"]}</td><td>{fp(f["price"])}</td>'
+        f'<td class="{"ok" if f["trend"] == "rialzo" else "bad" if f["trend"] == "ribasso" else "muted"}">'
+        f'{f["trend"]} ({abs(f["score"]) * 100:.0f}%)</td>'
+        f'<td>{fp(f["r68"][0])} – {fp(f["r68"][1])}</td><td>{fp(f["r95"][0])} – {fp(f["r95"][1])}</td></tr>'
+        for f in fs if f['t'] == last_t)
+    card = previsioni.scorecard(fs)
+    card_html = (f'<p>Pagella su {card["n"]} previsioni verificate: forchetta 68% presa '
+                 f'<b>{card["in68"] * 100:.0f}%</b> (atteso 68%), forchetta 95% presa <b>{card["in95"] * 100:.0f}%</b> '
+                 f'(atteso 95%), tendenza giusta <b>{card["trend"] * 100:.0f}%</b> (a caso ~33%).</p>'
+                 if card else '<p class="muted">Pagella: la prima verifica arriva 24 ore dopo la prima previsione.</p>')
+    return (f'<div class="muted">Fatte il {fmt_t(last_t)}, valide per 24 ore. Teoriche, non guidano il bot.</div>'
+            f'<table><tr><th>Moneta</th><th>Prezzo EUR</th><th>Tendenza (fiducia)</th><th>Forchetta 68%</th>'
+            f'<th>Forchetta 95%</th></tr>{rows}</table>{card_html}')
 
 
 def write_dashboard(s, p):
@@ -214,6 +241,7 @@ table{{width:100%;border-collapse:collapse;font-size:14px}}td,th{{padding:6px;bo
 <div class="card scroll" style="margin-top:10px"><b>Condizioni d'ingresso (ultima candela chiusa)</b>
 <table><tr><th>Moneta</th><th>Prezzo EUR</th><th>RSI &lt; {p['rsi_max']}</th><th>Incrocio MACD</th><th>Volume &gt; x{1 + p['vol_boost']:.2f}</th></tr>{rows_checks}</table>
 <div class="muted">Il bot compra quando almeno {p['min_conditions']} condizioni su 3 sono vere.</div></div>
+<div class="card scroll" style="margin-top:10px"><b>Previsioni teoriche a 24 ore</b>{forecast_html(s)}</div>
 <div class="card scroll" style="margin-top:10px"><b>Storico operazioni</b>
 <table><tr><th>Entrata</th><th>Uscita</th><th>Moneta</th><th>Prezzo in</th><th>Prezzo out</th><th>Motivo</th><th>EUR</th></tr>{rows_trades}</table></div>
 </main></body></html>"""

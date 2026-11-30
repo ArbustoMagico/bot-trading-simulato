@@ -24,6 +24,17 @@ Il bot funziona solo finché il PC è acceso e la finestra resta aperta; se lo c
 
 Tutto si cambia in `config.json` (per esempio `"leverage": 1` o `"min_conditions": 2`).
 
+## Previsioni teoriche (alle 8:00 e alle 20:00)
+
+Solo didattiche: non guidano il bot e non sono consigli. Per ogni moneta, a 24 ore:
+
+- **Forchetta 68% e 95%**: dove dovrebbe stare il prezzo, calcolata da quanto si è mosso negli ultimi 7 giorni.
+- **Tendenza**: rialzo / ribasso / laterale, da medie mobili, slancio delle ultime 24h, RSI e MACD.
+- **Pagella**: dopo 24 ore il bot confronta ogni previsione con il prezzo vero.
+
+Test sul passato (210 previsioni): forchetta 68% presa il 71% delle volte, 95% presa il 94%: ben calibrate.
+Tendenza giusta il 35%, quasi come tirare a caso (33%): prevedere la direzione è molto difficile.
+
 ## Notifiche su Telegram (facoltative)
 
 Copia `.env.example` come `.env` e segui le istruzioni dentro. Senza `.env` il bot funziona lo stesso.
