@@ -270,9 +270,9 @@ def every_check(s, p, bot):
 # ---------- pulsanti (tastiera di Telegram) ----------
 
 def main_keyboard():
-    return {'keyboard': [['/stato', '/storico', '/grafico'], ['/compra', '/vendi', '/perche'],
-                         ['/prezzo', '/mercato', '/avvisi'], ['/backtest', '/pagella', '/esporta'],
-                         ['/imposta', '/monete', '/aiuto'], ['/pausa', '/riprendi']],
+    return {'keyboard': [['/stato', '/storico', '/grafico'], ['/compra', '/vendi', '/aggiungi'],
+                         ['/perche', '/prezzo', '/mercato'], ['/avvisi', '/backtest', '/pagella'],
+                         ['/esporta', '/imposta', '/monete'], ['/pausa', '/riprendi', '/aiuto']],
             'resize_keyboard': True, 'is_persistent': True}
 
 
@@ -599,3 +599,56 @@ def cmd_deposita(args, s, bot):
     deposit(s, amount)
     return (f'Aggiunti {amount:.2f} EUR virtuali. Capitale libero {s["capital"]:.2f} EUR, '
             f'partenza ora {s["start_capital"]:.2f} EUR.')
+
+
+# ---------- aggiungere soldi a una posizione aperta ----------
+
+def add_to_position(s, p, pos, amount, price):
+    """Aggiunge 'amount' EUR a una posizione: il prezzo d'acquisto diventa la media ponderata."""
+    lev = p['leverage']
+    units = pos['margin'] * lev / pos['entry'] + amount * lev / price
+    pos['margin'] = round(pos['margin'] + amount, 6)
+    pos['entry'] = pos['margin'] * lev / units
+    pos['last_price'] = price
+    s['capital'] = round(s['capital'] - amount, 6)
+
+
+def cmd_aggiungi(args, s, p, bot):
+    if not s['positions']:
+        return 'Non hai posizioni aperte. Per comprare: /compra'
+    if len(args) != 2:
+        return ('Scrivi la moneta (o "tutte") e quanti EUR aggiungere:\n'
+                '/aggiungi ZEC 20  - aggiunge 20 EUR a ZEC\n'
+                '/aggiungi tutte 20  - aggiunge 20 EUR a ogni posizione aperta\n'
+                f'Capitale libero: {s["capital"]:.2f} EUR')
+    try:
+        amount = float(args[1].replace(',', '.'))
+    except ValueError:
+        return f'Non capisco "{args[1]}". Esempio: /aggiungi ZEC 20'
+    if amount < 1:
+        return 'Aggiungi almeno 1 EUR.'
+    if args[0].lower() in ('tutte', 'tutto', 'all'):
+        targets = list(s['positions'])
+    else:
+        pos = bot.find_position(s, args[0].upper())
+        if not pos:
+            return f'Non hai {args[0].upper()} aperta. Aperte: ' + ', '.join(x['asset'] for x in s['positions'])
+        targets = [pos]
+    need = amount * len(targets)
+    if need > s['capital'] + 0.01:
+        return f'Non bastano i soldi: servono {need:.2f} EUR, liberi {s["capital"]:.2f}.'
+    from strategy import exit_prices
+    out = []
+    for pos in targets:
+        price = kraken.last_price(pos['asset'])
+        add_to_position(s, p, pos, amount, price)
+        tp, _ = exit_prices(pos['entry'], p)
+        out.append(f'AGGIUNTI {amount:.2f} EUR a {pos["asset"]} a {bot.fp(price)} EUR. Ora {pos["margin"]:.2f} EUR, '
+                   f'prezzo medio {bot.fp(pos["entry"])} | take {bot.fp(tp)} | stop {bot.fp(stop_level(pos, p))}')
+        bot.log(out[-1])
+    return '\n\n'.join(out) + f'\n\nCapitale libero: {s["capital"]:.2f} EUR'
+
+
+def add_keyboard(s):
+    rows = [[f'/aggiungi {x["asset"]} 10', f'/aggiungi {x["asset"]} 50'] for x in s['positions']]
+    return {'keyboard': rows + [['/aggiungi tutte 10', '/aggiungi tutte 50'], ['/menu']], 'resize_keyboard': True}

@@ -20,7 +20,8 @@ HELP = ('Comandi (soldi virtuali). Puoi anche usare i pulsanti qui sotto.\n\n'
         '/compra ZEC NEAR  - divide il capitale libero tra le monete scritte\n'
         '/compra ZEC 20  - investe 20 EUR su ZEC\n'
         '/vendi  - scegli cosa vendere con i pulsanti\n'
-        '/vendi ZEC  - chiude ZEC;  /vendi tutte  - chiude tutto\n\n'
+        '/vendi ZEC  - chiude ZEC;  /vendi tutte  - chiude tutto\n'
+        '/aggiungi ZEC 20  - mette altri 20 EUR su ZEC;  /aggiungi tutte 20  - 20 EUR su ogni posizione\n\n'
         'INFORMAZIONI\n'
         '/stato  - capitale, posizioni aperte e condizioni d\'ingresso\n'
         '/storico  - ultime operazioni chiuse (/storico 20 per vederne 20)\n'
@@ -190,6 +191,10 @@ def handle(text, s, p, bot):
         return [extra.cmd_mercato(bot)], menu
     if cmd == '/backtest':
         return [extra.cmd_backtest(args, s, p)], menu
+    if cmd == '/aggiungi':
+        if not args and s['positions']:
+            return [extra.cmd_aggiungi(args, s, p, bot)], extra.add_keyboard(s)
+        return [extra.cmd_aggiungi(args, s, p, bot)], menu
     if cmd == '/deposita':
         return [extra.cmd_deposita(args, s, bot)], menu
     if cmd == '/monete':
@@ -229,7 +234,7 @@ def process(s, p, bot):
         if not replies:
             continue
         body = '\n\n'.join(replies)
-        if any(r.startswith(('COMPRA', 'VENDI')) for r in replies):
+        if any(r.startswith(('COMPRA', 'VENDI', 'AGGIUNTI')) for r in replies):
             body = (f'[SIMULAZIONE] {body}\n\n(comando delle {sent:%H:%M}, eseguito alle {datetime.now():%H:%M}; '
                     f'capitale totale {bot.equity(s, p):.2f} EUR, liberi {s["capital"]:.2f})')
         bot.notify(body, keyboard)
