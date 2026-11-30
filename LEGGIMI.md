@@ -2,6 +2,12 @@
 
 Rifà l'esperimento del video **con soldi virtuali**: prezzi reali di Kraken, nessun account, nessun ordine vero.
 
+## Dove gira
+
+Su GitHub (progetto pubblico ArbustoMagico/bot-trading-simulato), ogni 5 minuti, anche a PC spento.
+Dashboard dal telefono: https://arbustomagico.github.io/bot-trading-simulato/
+Token Telegram e chat sono nei Secrets di GitHub, non nei file.
+
 ## Comandi (PowerShell, dentro questa cartella)
 
 | Cosa | Comando |

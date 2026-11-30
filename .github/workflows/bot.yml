@@ -2,11 +2,13 @@
 
 on:
   schedule:
-    - cron: '7,37 * * * *'  # ogni 30 minuti, a :07 e :37 (a :00 e :30 GitHub e' piu' carico e ritarda)
-  workflow_dispatch:         # pulsante "Run workflow" per lanciarlo a mano
+    - cron: '2-59/5 * * * *'  # ogni 5 minuti (a :02, :07, :12...: evita i minuti piu' affollati di GitHub)
+  workflow_dispatch:           # pulsante "Run workflow" per lanciarlo a mano
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 concurrency:
   group: bot-simulato
@@ -16,6 +18,9 @@ jobs:
   controllo:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    environment:
+      name: github-pages
+      url: ${{ steps.pubblica.outputs.page_url }}dashboard.html
     steps:
       - uses: actions/checkout@v5
 
@@ -37,3 +42,16 @@ jobs:
           git add stato.json dashboard.html
           git diff --cached --quiet || git commit -q -m "Aggiorna stato del bot simulato"
           git pull -q --rebase && git push -q
+
+      - name: Prepara la dashboard
+        run: |
+          mkdir -p _site
+          cp dashboard.html _site/dashboard.html
+          printf '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=dashboard.html"><a href="dashboard.html">Dashboard</a>' > _site/index.html
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+      - id: pubblica
+        uses: actions/deploy-pages@v4
