@@ -18,9 +18,6 @@ jobs:
   controllo:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    environment:
-      name: github-pages
-      url: ${{ steps.pubblica.outputs.page_url }}dashboard.html
     steps:
       - uses: actions/checkout@v5
 
@@ -53,5 +50,13 @@ jobs:
         with:
           path: _site
 
+  dashboard:
+    needs: controllo
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: github-pages
+      url: ${{ steps.pubblica.outputs.page_url }}
+    steps:
       - id: pubblica
         uses: actions/deploy-pages@v4
