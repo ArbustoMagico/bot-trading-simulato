@@ -154,6 +154,11 @@
    1796064904,
    100.5346,
    98.9079
+  ],
+  [
+   1796065024,
+   100.4267,
+   98.8514
   ]
  ],
  "last_seen": {
@@ -461,13 +466,13 @@
   }
  ],
  "slot_previsioni": "2026-11-30 18",
- "tg_offset": 704565483,
+ "tg_offset": 704565487,
  "positions": [
   {
    "asset": "ZEC",
    "t": 1796063864,
    "entry": 707.932,
-   "last_price": 714.24,
+   "last_price": 713.408,
    "manual": true,
    "margin": 20.0
   },
@@ -475,7 +480,7 @@
    "asset": "NEAR",
    "t": 1796064902,
    "entry": 2.728,
-   "last_price": 2.728,
+   "last_price": 2.7263,
    "margin": 20.0,
    "manual": true
   },
