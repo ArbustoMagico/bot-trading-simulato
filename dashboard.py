@@ -253,6 +253,19 @@ background:var(--fg);border:3px solid var(--card)}
 .tip{position:absolute;top:0;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:10px;
 padding:6px 9px;font-size:12px;line-height:1.4;box-shadow:0 4px 14px rgba(0,0,0,.12);white-space:nowrap;font-variant-numeric:tabular-nums}
 .tip b{font-size:13px}.tip .k{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+.coin{cursor:pointer;transition:border-color .15s}.coin:hover{border-color:var(--muted)}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;z-index:10}
+.modal[hidden]{display:none}
+.sheet{background:var(--card);width:100%;max-width:760px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px 24px}
+@media (min-width:700px){.modal{align-items:center}.sheet{border-radius:18px}}
+.m-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px}
+#cm-close{border:0;background:var(--soft);color:var(--fg);width:36px;height:36px;border-radius:50%;font-size:16px;cursor:pointer}
+.m-tabs button{flex:1;border:0;background:none;padding:6px 0;border-radius:8px;font:inherit;font-size:13px;color:var(--muted);cursor:pointer}
+.m-tabs button.on{background:var(--card);color:var(--fg);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.m-line{fill:none;stroke-width:2.2;stroke-linejoin:round;stroke:currentColor}.m-area{fill:currentColor;opacity:.08;stroke:none}
+.lvl{stroke-width:1;stroke-dasharray:4 4;stroke:currentColor;opacity:.7}.lvl-t{fill:currentColor}
+.hv-dot{fill:var(--fg);stroke:var(--card);stroke-width:2}
+#cm-stats{margin-top:12px}
 .trades{list-style:none;margin:0;padding:0}
 .trades li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
 .trades li:last-child{border-bottom:0}
@@ -347,7 +360,7 @@ setInterval(tick, 15000);
 
 // grafico: dito o mouse sopra = data, ora e valori
 const DAYS = ['dom', 'lun', 'mar', 'mer', 'gio', 'ven', 'sab'];
-for (const ch of document.querySelectorAll('.chart')) {
+for (const ch of document.querySelectorAll('.chart[data-geo]')) {
   const g = JSON.parse(ch.dataset.geo), pts = JSON.parse(ch.dataset.pts);
   const svg = ch.querySelector('svg'), hv = ch.querySelector('.hover'), tip = ch.querySelector('.tip');
   const X = t => g.left + (t - g.t0) / (g.t1 - g.t0) * (g.w - 2 * g.left);
@@ -384,6 +397,130 @@ for (const ch of document.querySelectorAll('.chart')) {
   ch.addEventListener('pointercancel', hide);
 }
 ''' % json.dumps(data)
+
+
+MODAL_JS = r'''
+// ---------- grafico grande di una moneta (tocca la scheda) ----------
+const M = {asset: null, cs: {}, hours: 24};
+const modal = document.getElementById('cm');
+function closeCoin() { modal.hidden = true; document.body.style.overflow = ''; }
+async function openCoin(a) {
+  M.asset = a; M.cs = {}; M.hours = 24;
+  modal.hidden = false; document.body.style.overflow = 'hidden';
+  document.getElementById('cm-name').textContent = a;
+  document.getElementById('cm-price').textContent = '';
+  document.getElementById('cm-chart').innerHTML = '<p class="muted small">Carico i dati da Kraken...</p>';
+  document.getElementById('cm-stats').innerHTML = '';
+  for (const b of document.querySelectorAll('.m-tabs button')) b.classList.toggle('on', +b.dataset.h === 24);
+  await loadCandles(a, 15);
+  drawCoin();
+}
+async function loadCandles(a, interval) {   // 15 minuti per 24 ore e 7 giorni, 1 ora per 30 giorni
+  if (M.cs[interval]) return;
+  try {
+    const r = await fetch('https://api.kraken.com/0/public/OHLC?interval=' + interval + '&pair=' + D.pairs[a], {cache: 'no-store'});
+    const j = await r.json();
+    const rows = Object.entries(j.result).find(([k]) => k !== 'last')[1];
+    const cs = rows.map(x => [x[0], parseFloat(x[2]), parseFloat(x[3]), parseFloat(x[4])]);  // t, max, min, chiusura
+    try { cs[cs.length - 1][3] = await price(D.pairs[a]); } catch (e) {}
+    if (M.asset === a) M.cs[interval] = cs;
+  } catch (e) {
+    document.getElementById('cm-chart').innerHTML = '<p class="muted small">Non riesco a leggere i dati da Kraken. Riprova tra poco.</p>';
+  }
+}
+function drawCoin() {
+  const interval = M.hours <= 168 ? 15 : 60;
+  const all = M.cs[interval];
+  if (!all || !all.length) return;
+  const sel = all.slice(-(M.hours * 60 / interval) - 1);
+  const pos = D.pos.find(x => x.asset === M.asset);
+  const last = sel[sel.length - 1][3], first = sel[0][3];
+  document.getElementById('cm-price').innerHTML = fp(last) + ' EUR <span class="' + cl(last - first) + '">' +
+    (last >= first ? '+' : '−') + Math.abs((last / first - 1) * 100).toFixed(2) + '%</span>';
+  const w = 640, h = 260, top = 16, bottom = 26, left = 4, right = 4;
+  let lo = Math.min(...sel.map(c => c[3])), hi = Math.max(...sel.map(c => c[3]));
+  if (pos) { lo = Math.min(lo, pos.sl, pos.entry); hi = Math.max(hi, pos.tp, pos.entry); }
+  const pad = (hi - lo) * 0.06 || hi * 0.01; lo -= pad; hi += pad;
+  const t0 = sel[0][0], t1 = sel[sel.length - 1][0];
+  const X = t => left + (t - t0) / (t1 - t0 || 1) * (w - left - right);
+  const Y = v => top + (hi - v) / (hi - lo) * (h - top - bottom);
+  const line = sel.map(c => X(c[0]).toFixed(1) + ',' + Y(c[3]).toFixed(1)).join(' ');
+  const kind = cl(last - first);
+  let lines = '';
+  if (pos) {
+    for (const [v, k, label, side] of [[pos.tp, 'up', 'take', 'end'], [pos.entry, 'flat', 'acquisto', 'start'],
+                                       [pos.sl, 'down', 'stop', 'end']]) {
+      const tx = side === 'end' ? w - 4 : 4;   // "acquisto" a sinistra: non si sovrappone a take e stop
+      lines += '<line class="lvl ' + k + '" x1="0" x2="' + w + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '"/>' +
+               '<text class="axis lvl-t ' + k + '" x="' + tx + '" y="' + (Y(v) - 4).toFixed(1) + '" text-anchor="' + side + '">' +
+               label + ' ' + fp(v) + '</text>';
+    }
+  }
+  const fmt = t => {
+    const d = new Date(t * 1000);
+    return M.hours <= 24 ? d.toLocaleTimeString('it-IT', {hour: '2-digit', minute: '2-digit'})
+                         : d.toLocaleDateString('it-IT', {day: '2-digit', month: '2-digit'});
+  };
+  const labels = [[t0, 'start'], [(t0 + t1) / 2, 'middle'], [t1, 'end']].map(([t, a]) =>
+    '<text class="axis" x="' + X(t).toFixed(0) + '" y="' + (h - 6) + '" text-anchor="' + a + '">' + fmt(t) + '</text>').join('');
+  document.getElementById('cm-chart').innerHTML =
+    '<svg viewBox="0 0 ' + w + ' ' + h + '" class="equity">' + lines +
+    '<polygon class="m-area ' + kind + '" points="' + X(t0).toFixed(1) + ',' + (h - bottom) + ' ' + line + ' ' + X(t1).toFixed(1) + ',' + (h - bottom) + '"/>' +
+    '<polyline class="m-line ' + kind + '" points="' + line + '"/>' + labels +
+    '<g class="hover" style="display:none"><line class="hv-line" y1="' + top + '" y2="' + (h - bottom) + '"/><circle class="hv-dot" r="5"/></g></svg>' +
+    '<div class="tip" hidden></div>';
+  const box = document.getElementById('cm-chart');
+  const svg = box.querySelector('svg'), hv = box.querySelector('.hover'), tip = box.querySelector('.tip');
+  const show = ev => {
+    const r = svg.getBoundingClientRect();
+    const vx = (ev.clientX - r.left) / r.width * w;
+    const tt = t0 + (vx - left) / (w - left - right) * (t1 - t0);
+    let best = sel[0];
+    for (const c of sel) if (Math.abs(c[0] - tt) < Math.abs(best[0] - tt)) best = c;
+    const x = X(best[0]);
+    hv.style.display = '';
+    hv.querySelector('.hv-line').setAttribute('x1', x); hv.querySelector('.hv-line').setAttribute('x2', x);
+    const dot = hv.querySelector('.hv-dot'); dot.setAttribute('cx', x); dot.setAttribute('cy', Y(best[3]));
+    const d = new Date(best[0] * 1000);
+    const ch = (best[3] / first - 1) * 100;
+    let html = '<div class="muted">' + DAYS[d.getDay()] + ' ' + d.toLocaleDateString('it-IT', {day: '2-digit', month: '2-digit'}) +
+      ' ' + d.toLocaleTimeString('it-IT', {hour: '2-digit', minute: '2-digit'}) + '</div><div><b>' + fp(best[3]) + ' EUR</b> <span class="' +
+      cl(ch) + '">' + (ch >= 0 ? '+' : '−') + Math.abs(ch).toFixed(2) + '%</span></div>' +
+      '<div class="muted">max ' + fp(best[1]) + ' · min ' + fp(best[2]) + '</div>';
+    if (pos) {
+      const g = Math.max(pos.margin * (1 + D.lev * (best[3] / pos.entry - 1)), 0) - pos.margin;
+      html += '<div class="muted">la tua posizione: <span class="' + cl(g) + '">' + sg(g) + ' EUR</span></div>';
+    }
+    tip.innerHTML = html; tip.hidden = false;
+    const px = x / w * r.width, tw = tip.offsetWidth;
+    tip.style.left = Math.min(Math.max(px > r.width / 2 ? px - tw - 12 : px + 12, 0), r.width - tw) + 'px';
+    tip.style.top = '0px';
+  };
+  const hide = () => { hv.style.display = 'none'; tip.hidden = true; };
+  box.onpointermove = show; box.onpointerdown = show; box.onpointerleave = hide; box.onpointercancel = hide;
+  const hiP = Math.max(...sel.map(c => c[1])), loP = Math.min(...sel.map(c => c[2]));
+  let st = '<dt>Variazione</dt><dd class="' + cl(last - first) + '">' + (last >= first ? '+' : '−') +
+    Math.abs((last / first - 1) * 100).toFixed(2) + '%</dd><dt>Massimo</dt><dd>' + fp(hiP) + '</dd><dt>Minimo</dt><dd>' + fp(loP) + '</dd>';
+  if (pos) {
+    const g = Math.max(pos.margin * (1 + D.lev * (last / pos.entry - 1)), 0) - pos.margin;
+    st += '<dt>Investiti</dt><dd>' + pos.margin.toFixed(2) + ' EUR</dd><dt>Prezzo d’acquisto</dt><dd>' + fp(pos.entry) + '</dd>' +
+          '<dt>Guadagno ora</dt><dd class="' + cl(g) + '">' + sg(g) + ' EUR</dd>' +
+          '<dt>Al take profit</dt><dd class="up">+' + ((pos.tp / last - 1) * 100).toFixed(2) + '% (' + fp(pos.tp) + ')</dd>' +
+          '<dt>Allo stop loss</dt><dd class="down">−' + ((1 - pos.sl / last) * 100).toFixed(2) + '% (' + fp(pos.sl) + ')</dd>';
+  }
+  document.getElementById('cm-stats').innerHTML = '<dl class="settings">' + st + '</dl>';
+}
+for (const card of document.querySelectorAll('.coin')) card.addEventListener('click', () => openCoin(card.dataset.asset));
+for (const b of document.querySelectorAll('.m-tabs button')) b.addEventListener('click', async () => {
+  M.hours = +b.dataset.h;
+  for (const x of document.querySelectorAll('.m-tabs button')) x.classList.toggle('on', x === b);
+  await loadCandles(M.asset, M.hours <= 168 ? 15 : 60);
+  drawCoin();
+});
+document.getElementById('cm-close').addEventListener('click', closeCoin);
+modal.addEventListener('click', e => { if (e.target === modal) closeCoin(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeCoin(); });
+'''
 
 
 def render(s, p, bot, extra):
@@ -435,7 +572,8 @@ def render(s, p, bot, extra):
 
 <section><h2>Monete</h2><div class="coins">{cards}</div>
 <p class="small muted">Mini-grafico: ultime 48 ore. Barra: dove si trova il prezzo tra stop loss e take profit
-(il trattino è il prezzo d'acquisto). Pallini verdi: condizioni d'acquisto vere (ne servono {p['min_conditions']}).</p></section>
+(il trattino è il prezzo d'acquisto). Pallini verdi: condizioni d'acquisto vere (ne servono {p['min_conditions']}).
+<b>Tocca una moneta per il grafico grande.</b></p></section>
 
 {comparison(s, p, bot, extra)}
 
@@ -454,4 +592,11 @@ def render(s, p, bot, extra):
 <p class="small muted" style="margin:10px 0 0">Percentuali sul capitale investito. Si cambiano da Telegram con /imposta.</p></div></section>
 
 <footer>Prezzi reali di Kraken, operazioni simulate. Nessun ordine vero. La pagina si aggiorna da sola.</footer>
-</main><script>{live_js(s, p, assets, extra)}</script></body></html>"""
+<div id="cm" class="modal" hidden><div class="sheet" role="dialog" aria-modal="true">
+<div class="m-head"><div><div class="coin-name" id="cm-name"></div><div class="coin-price" id="cm-price"></div></div>
+<button id="cm-close" aria-label="Chiudi">✕</button></div>
+<div class="tabs m-tabs"><button data-h="24" class="on">24 ore</button><button data-h="168">7 giorni</button><button data-h="720">30 giorni</button></div>
+<div class="chart" id="cm-chart"></div><div id="cm-stats"></div>
+<p class="small muted" style="margin:8px 0 0">Prezzi reali da Kraken (ogni 15 minuti; ogni ora per 30 giorni). Dito o mouse sul grafico per vedere i valori.</p>
+</div></div>
+</main><script>{live_js(s, p, assets, extra)}{MODAL_JS}</script></body></html>"""
