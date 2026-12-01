@@ -41,6 +41,9 @@ def spark(values, w=120, h=36, trend=None):
 def equity_svg(points, start_capital):
     if len(points) < 2:
         return '<p class="muted small">Il grafico compare dopo qualche controllo.</p>'
+    if len(points) > 400:  # al massimo ~400 punti: grafico leggero anche sul telefono
+        step = len(points) / 400
+        points = [points[int(i * step)] for i in range(400)] + [points[-1]]
     w, h, top, bottom, left = 640, 220, 14, 26, 4
     ts = [x[0] for x in points]
     vals = [v for x in points for v in x[1:3]] + [start_capital]
@@ -65,12 +68,18 @@ def equity_svg(points, start_capital):
         f'<text x="{xy(t, lo)[0]:.0f}" y="{h - 6}" text-anchor="{a}" class="axis">'
         f'{datetime.fromtimestamp(t).strftime(fmt)}</text>'
         for t, a in ((t0, 'start'), (t0 + span / 2, 'middle'), (t1, 'end')))
-    return (f'<svg viewBox="0 0 {w} {h}" class="equity" role="img" aria-label="Andamento del capitale">'
+    geo = json.dumps(dict(w=w, h=h, top=top, bottom=bottom, left=left, t0=t0, t1=t1, lo=lo, hi=hi))
+    pts = json.dumps([[x[0], round(x[1], 2), round(x[2], 2)] for x in points], separators=(',', ':'))
+    return (f'<div class="chart" data-geo=\'{geo}\' data-pts=\'{pts}\'>'
+            f'<svg viewBox="0 0 {w} {h}" class="equity" role="img" aria-label="Andamento del capitale">'
             f'<line x1="0" x2="{w}" y1="{y_base:.1f}" y2="{y_base:.1f}" class="base"/>'
             f'<text x="{w - 4}" y="{y_base - 5:.1f}" text-anchor="end" class="axis">partenza {start_capital:.0f} EUR</text>'
             f'<polygon points="{area}" class="eq-area"/>'
             f'<polyline points="{line(2)}" class="eq-btc"/><polyline points="{bot}" class="eq-bot"/>'
-            f'<circle cx="{x_end:.1f}" cy="{y_end:.1f}" r="4" class="eq-dot"/>{labels}</svg>')
+            f'<circle cx="{x_end:.1f}" cy="{y_end:.1f}" r="4" class="eq-dot"/>{labels}'
+            f'<g class="hover" style="display:none"><line class="hv-line" y1="{top}" y2="{h - bottom}"/>'
+            f'<circle class="hv-btc" r="4"/><circle class="hv-bot" r="5"/></g></svg>'
+            f'<div class="tip" hidden></div></div>')
 
 
 def equity_tabs(s):
@@ -238,6 +247,12 @@ background:var(--fg);border:3px solid var(--card)}
 .fc-trend small{color:var(--muted)}.fc-range{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px}
 .cmp{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
 .cmp:last-of-type{border-bottom:0}.cmp b{font-variant-numeric:tabular-nums}
+.chart{position:relative;touch-action:pan-y;-webkit-user-select:none;user-select:none;cursor:crosshair}
+.hv-line{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3}
+.hv-bot{fill:var(--bot);stroke:var(--card);stroke-width:2}.hv-btc{fill:var(--btc);stroke:var(--card);stroke-width:2}
+.tip{position:absolute;top:0;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:10px;
+padding:6px 9px;font-size:12px;line-height:1.4;box-shadow:0 4px 14px rgba(0,0,0,.12);white-space:nowrap;font-variant-numeric:tabular-nums}
+.tip b{font-size:13px}.tip .k{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
 .trades{list-style:none;margin:0;padding:0}
 .trades li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
 .trades li:last-child{border-bottom:0}
@@ -329,6 +344,45 @@ async function tick() {
 }
 tick();
 setInterval(tick, 15000);
+
+// grafico: dito o mouse sopra = data, ora e valori
+const DAYS = ['dom', 'lun', 'mar', 'mer', 'gio', 'ven', 'sab'];
+for (const ch of document.querySelectorAll('.chart')) {
+  const g = JSON.parse(ch.dataset.geo), pts = JSON.parse(ch.dataset.pts);
+  const svg = ch.querySelector('svg'), hv = ch.querySelector('.hover'), tip = ch.querySelector('.tip');
+  const X = t => g.left + (t - g.t0) / (g.t1 - g.t0) * (g.w - 2 * g.left);
+  const Y = v => g.top + (g.hi - v) / (g.hi - g.lo) * (g.h - g.top - g.bottom);
+  const show = ev => {
+    const r = svg.getBoundingClientRect();
+    const vx = (ev.clientX - r.left) / r.width * g.w;
+    const tt = g.t0 + (vx - g.left) / (g.w - 2 * g.left) * (g.t1 - g.t0);
+    let best = pts[0];
+    for (const p of pts) if (Math.abs(p[0] - tt) < Math.abs(best[0] - tt)) best = p;
+    const x = X(best[0]);
+    hv.style.display = '';
+    hv.querySelector('.hv-line').setAttribute('x1', x); hv.querySelector('.hv-line').setAttribute('x2', x);
+    const b = hv.querySelector('.hv-bot'); b.setAttribute('cx', x); b.setAttribute('cy', Y(best[1]));
+    const c = hv.querySelector('.hv-btc'); c.setAttribute('cx', x); c.setAttribute('cy', Y(best[2]));
+    const d = new Date(best[0] * 1000);
+    const when = DAYS[d.getDay()] + ' ' + d.toLocaleDateString('it-IT', {day: '2-digit', month: '2-digit'}) +
+                 ' ' + d.toLocaleTimeString('it-IT', {hour: '2-digit', minute: '2-digit'});
+    const diff = best[1] - D.start;
+    tip.innerHTML = '<div class="muted">' + when + '</div>' +
+      '<div><span class="k" style="background:var(--bot)"></span><b>' + best[1].toFixed(2) + ' EUR</b> <span class="' +
+      cl(diff) + '">' + sg(diff) + '</span></div>' +
+      '<div class="muted"><span class="k" style="background:var(--btc)"></span>Bitcoin ' + best[2].toFixed(2) + ' EUR</div>';
+    tip.hidden = false;
+    const px = x / g.w * r.width, tw = tip.offsetWidth;
+    const side = px > r.width / 2 ? px - tw - 12 : px + 12;   // di lato alla linea, cosi' il punto resta visibile
+    tip.style.left = Math.min(Math.max(side, 0), r.width - tw) + 'px';
+    tip.style.top = '0px';
+  };
+  const hide = () => { hv.style.display = 'none'; tip.hidden = true; };
+  ch.addEventListener('pointermove', show);
+  ch.addEventListener('pointerdown', show);
+  ch.addEventListener('pointerleave', hide);
+  ch.addEventListener('pointercancel', hide);
+}
 ''' % json.dumps(data)
 
 
