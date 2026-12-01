@@ -266,21 +266,32 @@ def write_dashboard(s, p):
 
 
 def listen(s, p, seconds):
-    """Resta acceso 'seconds' secondi: risponde ai comandi appena arrivano e ricontrolla i prezzi a intervalli."""
+    """Resta acceso 'seconds' secondi: risponde subito ai comandi, controlla stop/take ogni 30 secondi
+    e fa il controllo completo (segnali, avvisi, previsioni, grafico) ogni 2 minuti."""
     end = time.time() + seconds
-    next_check = time.time() + max(p['poll_seconds'], 120)
+    full_every, fast_every = max(p['poll_seconds'], 120), 30
+    next_full = time.time() + full_every
+    next_fast = time.time() + fast_every
     log(f'In ascolto dei comandi Telegram per {seconds} secondi.')
     while time.time() < end - 5:
         try:
-            wait = min(25, end - time.time(), next_check - time.time())
+            wait = min(25, end - time.time(), next_fast - time.time(), next_full - time.time())
             if wait > 1 and comandi.wait_for_message(s, sys.modules[__name__], wait):
                 comandi.process(s, p, sys.modules[__name__])
                 save_state(s)
                 write_dashboard(s, p)
-            if time.time() >= next_check:
-                next_check = time.time() + max(p['poll_seconds'], 120)
+            if time.time() >= next_full:
+                next_full = time.time() + full_every
+                next_fast = time.time() + fast_every
                 step(s, p)
                 log(f'Controllo fatto. Capitale {equity(s, p):.2f} EUR')
+            elif time.time() >= next_fast:
+                next_fast = time.time() + fast_every
+                before = len(s['trades'])
+                check_exits(s, p)
+                if len(s['trades']) != before:
+                    save_state(s)
+                    write_dashboard(s, p)
         except Exception as exc:  # rete instabile: riprovo
             log(f'Errore temporaneo in ascolto ({type(exc).__name__}: {exc}).')
             time.sleep(5)
