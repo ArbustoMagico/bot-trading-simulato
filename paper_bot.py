@@ -11,6 +11,7 @@ Uso:
 Notifiche Telegram (facoltative): copia .env.example in .env e inserisci token e chat id.
 """
 import json
+import subprocess
 import os
 import sys
 import time
@@ -265,6 +266,16 @@ def write_dashboard(s, p):
     DASHBOARD.write_text(dashboard.render(s, p, sys.modules[__name__], extra), encoding='utf-8')
 
 
+def remote_head():
+    """Ultimo commit del progetto su GitHub (None se non si riesce a leggerlo)."""
+    try:
+        out = subprocess.run(['git', 'ls-remote', 'origin', 'refs/heads/main'], cwd=HERE, capture_output=True,
+                             text=True, timeout=20).stdout.split()
+        return out[0] if out else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
 def listen(s, p, seconds):
     """Resta acceso 'seconds' secondi: risponde subito ai comandi, controlla stop/take ogni 30 secondi
     e fa il controllo completo (segnali, avvisi, previsioni, grafico) ogni 2 minuti."""
@@ -273,9 +284,19 @@ def listen(s, p, seconds):
     next_full = time.time() + full_every
     next_fast = time.time() + fast_every
     log(f'In ascolto dei comandi Telegram per {seconds} secondi.')
+    on_github = bool(os.environ.get('GITHUB_ACTIONS'))
+    start_head = remote_head() if on_github else None
+    next_code_check = time.time() + 30
     while time.time() < end - 5:
+        if start_head and time.time() >= next_code_check:  # e' arrivata una versione nuova: chiudo il giro subito
+            next_code_check = time.time() + 30
+            head = remote_head()
+            if head and head != start_head:
+                log('Nuova versione del bot su GitHub: chiudo questo giro per far partire subito quella nuova.')
+                break
         try:
-            wait = min(25, end - time.time(), next_fast - time.time(), next_full - time.time())
+            wait = min(25, end - time.time(), next_fast - time.time(), next_full - time.time(),
+                       max(next_code_check - time.time(), 2) if start_head else 25)
             if wait > 1 and comandi.wait_for_message(s, sys.modules[__name__], wait):
                 comandi.process(s, p, sys.modules[__name__])
                 save_state(s)

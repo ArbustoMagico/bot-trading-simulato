@@ -35,7 +35,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TZ: Europe/Rome
-        run: python paper_bot.py --ascolta 300  # resta acceso ~5 minuti e risponde subito ai comandi
+        run: python paper_bot.py --ascolta 180  # resta acceso ~3 minuti (si chiude prima se arriva una versione nuova)
 
       - name: Salva lo stato del portafoglio virtuale
         run: |
