@@ -1,7 +1,9 @@
 """Pagina web della dashboard (pensata per il telefono). Solo HTML e CSS, niente JavaScript."""
 import html
+import json
 from datetime import datetime
 
+import kraken
 import previsioni
 
 
@@ -103,7 +105,7 @@ def coin_card(asset, s, p, bot, extra):
     closes = c.get('spark') or []
     ch24 = (price / closes[-25] - 1) * 100 if price and len(closes) >= 25 else None
     head = (f'<div class="coin-head"><div><div class="coin-name">{esc(asset)}</div>'
-            f'<div class="coin-price">{bot.fp(price) if price else "–"} <span class="unit">EUR</span></div></div>'
+            f'<div class="coin-price"><span class="js-price">{bot.fp(price) if price else "–"}</span> <span class="unit">EUR</span></div></div>'
             f'<div class="coin-right">{spark(closes, trend=ch24)}'
             + (f'<span class="badge {cls(ch24)}">{signed(ch24, 1)}% 24h</span>' if ch24 is not None else '')
             + '</div></div>')
@@ -117,11 +119,11 @@ def coin_card(asset, s, p, bot, extra):
         entry_frac = max(0.0, min(1.0, (pos['entry'] - sl) / (tp - sl))) if tp > sl else 0.5
         who = 'tua' if pos.get('manual') else 'del bot'
         body = (f'<div class="pos"><div class="pos-row"><span>Posizione {who} · {pos["margin"]:.2f} EUR '
-                f'a {bot.fp(pos["entry"])}</span><b class="{cls(gain)}">{signed(gain)} EUR</b></div>'
+                f'a {bot.fp(pos["entry"])}</span><b class="js-gain {cls(gain)}">{signed(gain)} EUR</b></div>'
                 f'<div class="bar" aria-label="Prezzo tra stop loss e take profit">'
                 f'<div class="bar-fill" style="width:{frac * 100:.1f}%"></div>'
                 f'<div class="bar-entry" style="left:{entry_frac * 100:.1f}%"></div>'
-                f'<div class="bar-now" style="left:{frac * 100:.1f}%"></div></div>'
+                f'<div class="bar-now js-bar" style="left:{frac * 100:.1f}%"></div></div>'
                 f'<div class="bar-labels"><span>stop {bot.fp(sl)}</span><span>take {bot.fp(tp)}</span></div></div>')
     if c:
         dots = ''.join(f'<span class="dot {"on" if c.get(k) else ""}" title="{t}"></span>'
@@ -129,7 +131,7 @@ def coin_card(asset, s, p, bot, extra):
         n = sum(bool(c.get(k)) for k in ('rsi_ok', 'cross_ok', 'vol_ok'))
         body += (f'<div class="conds">{dots}<span class="small muted">{n} su 3 condizioni d\'acquisto · '
                  f'RSI {(c.get("rsi") or 0):.0f} · volume x{(c.get("vol_ratio") or 0):.2f}</span></div>')
-    return f'<article class="card coin">{head}{body}</article>'
+    return f'<article class="card coin" data-asset="{esc(asset)}">{head}{body}</article>'
 
 
 def forecasts(s):
@@ -245,6 +247,63 @@ footer{margin-top:24px;font-size:12px;color:var(--muted);text-align:center}
 """
 
 
+def live_js(s, p, assets, extra):
+    """Il telefono chiede i prezzi a Kraken ogni 15 secondi e ricalcola guadagni e capitale.
+    Le operazioni (compra/vendi) restano quelle dell'ultimo giro del bot."""
+    from strategy import exit_prices
+    data = {
+        'lev': p['leverage'], 'capital': s['capital'], 'start': s['start_capital'],
+        'pairs': {a: kraken.PAIRS[a] for a in assets if a in kraken.PAIRS},
+        'pos': [dict(asset=x['asset'], margin=x['margin'], entry=x['entry'],
+                     tp=exit_prices(x['entry'], p)[0], sl=extra.stop_level(x, p)) for x in s['positions']],
+    }
+    return '''
+const D = %s;
+const fp = x => x < 1 ? x.toFixed(4) : x.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const sg = x => (x >= 0 ? '+' : '\u2212') + Math.abs(x).toFixed(2);
+const cl = x => x > 0 ? 'up' : x < 0 ? 'down' : 'flat';
+async function price(pair) {
+  const r = await fetch('https://api.kraken.com/0/public/Ticker?pair=' + pair, {cache: 'no-store'});
+  const j = await r.json();
+  return parseFloat(Object.values(j.result)[0].c[0]);
+}
+async function tick() {
+  const prices = {};
+  await Promise.all(Object.entries(D.pairs).map(async ([a, pair]) => {
+    try { prices[a] = await price(pair); } catch (e) {}
+  }));
+  if (!Object.keys(prices).length) return;
+  let eq = D.capital;
+  for (const card of document.querySelectorAll('.coin')) {
+    const a = card.dataset.asset, pr = prices[a];
+    if (pr === undefined) continue;
+    card.querySelector('.js-price').textContent = fp(pr);
+    const pos = D.pos.find(x => x.asset === a);
+    if (!pos) continue;
+    const val = Math.max(pos.margin * (1 + D.lev * (pr / pos.entry - 1)), 0);
+    const g = card.querySelector('.js-gain');
+    g.textContent = sg(val - pos.margin) + ' EUR';
+    g.className = 'js-gain ' + cl(val - pos.margin);
+    const f = Math.min(1, Math.max(0, (pr - pos.sl) / (pos.tp - pos.sl)));
+    card.querySelector('.js-bar').style.left = (f * 100).toFixed(1) + '%%';
+  }
+  for (const pos of D.pos) {
+    const pr = prices[pos.asset];
+    eq += pr === undefined ? pos.margin : Math.max(pos.margin * (1 + D.lev * (pr / pos.entry - 1)), 0);
+  }
+  const d = eq - D.start;
+  document.getElementById('js-eq').textContent = eq.toFixed(2);
+  const de = document.getElementById('js-delta');
+  de.textContent = sg(d) + ' EUR (' + (d >= 0 ? '+' : '\u2212') + Math.abs(d / D.start * 100).toFixed(1) + '%%) dall’inizio';
+  de.className = 'hero-delta ' + cl(d);
+  document.getElementById('js-live').textContent =
+    '\u25CF Prezzi in diretta da Kraken \u00B7 ' + new Date().toLocaleTimeString('it-IT');
+}
+tick();
+setInterval(tick, 15000);
+''' % json.dumps(data)
+
+
 def render(s, p, bot, extra):
     eq = bot.equity(s, p)
     start = s['start_capital']
@@ -258,7 +317,7 @@ def render(s, p, bot, extra):
                  '<span class="chip ok">Attivo</span>')
     if not bot.trading_time(p):
         chips.append(f'<span class="chip">Notte: compra dalle {p["trading_hours"][0]}</span>')
-    chips.append(f'<span class="chip">Aggiornato {datetime.now():%d/%m %H:%M}</span>')
+    chips.append(f'<span class="chip">Operazioni aggiornate {datetime.now():%d/%m %H:%M}</span>')
     assets = list(p['assets']) + [x['asset'] for x in s['positions'] if x['asset'] not in p['assets']]
     held = [a for a in assets if bot.find_position(s, a)]
     order = held + [a for a in assets if a not in held]
@@ -275,8 +334,9 @@ def render(s, p, bot, extra):
 
 <div class="card hero">
 <div class="hero-label">Capitale virtuale</div>
-<div class="hero-value">{eq:.2f} <span class="unit">EUR</span></div>
-<div class="hero-delta {cls(delta)}">{signed(delta)} EUR ({signed(delta / start * 100, 1)}%) dall'inizio</div>
+<div class="hero-value"><span id="js-eq">{eq:.2f}</span> <span class="unit">EUR</span></div>
+<div id="js-delta" class="hero-delta {cls(delta)}">{signed(delta)} EUR ({signed(delta / start * 100, 1)}%) dall'inizio</div>
+<div class="small muted" id="js-live">Prezzi dell'ultimo controllo del bot</div>
 <div class="stats">
 <div class="stat"><div class="k">Libero</div><div class="v">{s['capital']:.2f}</div></div>
 <div class="stat"><div class="k">Investito</div><div class="v">{invested:.2f}</div></div>
@@ -310,4 +370,4 @@ def render(s, p, bot, extra):
 <p class="small muted" style="margin:10px 0 0">Percentuali sul capitale investito. Si cambiano da Telegram con /imposta.</p></div></section>
 
 <footer>Prezzi reali di Kraken, operazioni simulate. Nessun ordine vero. La pagina si aggiorna da sola.</footer>
-</main></body></html>"""
+</main><script>{live_js(s, p, assets, extra)}</script></body></html>"""
