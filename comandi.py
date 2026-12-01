@@ -26,7 +26,7 @@ HELP = ('Comandi (soldi virtuali). Puoi anche usare i pulsanti qui sotto.\n\n'
         '/stato  - capitale, posizioni aperte e condizioni d\'ingresso\n'
         '/storico  - ultime operazioni chiuse (/storico 20 per vederne 20)\n'
         '/grafico  - immagine dell\'andamento del capitale\n'
-        '/pagella  - quante previsioni teoriche ha azzeccato\n'
+        '/pagella  - quante previsioni teoriche ha azzeccato\n'        '/bilancio  - come stai andando: tue operazioni, del bot, portafogli ombra, Bitcoin\n'
         '/prezzo  - prezzi di tutte le monete;  /prezzo ZEC  - dettagli di una\n'
         '/perche  - perche\' il bot compra o non compra, moneta per moneta\n'
         '/mercato  - le monete salite e scese di piu\' in 24 ore (arriva anche ogni mattina alle 8)\n'
@@ -43,7 +43,8 @@ HELP = ('Comandi (soldi virtuali). Puoi anche usare i pulsanti qui sotto.\n\n'
         '/imposta  - vedi e cambia take profit, stop loss, trailing stop, soglia movimento\n'
         '/deposita 100  - aggiunge 100 EUR virtuali al capitale\n'
         '/monete  - monete seguite;  /monete aggiungi SOL  /monete togli DOT\n'
-        '/pausa  - il bot smette di comprare da solo;  /riprendi  - riparte\n'
+        '/pausa  - il bot smette di comprare da solo;  /riprendi  - riparte\n'        'Riserva: il bot lascia sempre libero il 20% (/imposta riserva). Limite: se in un giorno perdi il 10% '
+        'il bot va in pausa da solo (/imposta perdita).\n'
         '/menu  - mostra i pulsanti;  /aiuto  - questo elenco\n\n'
         'Di solito rispondo in pochi secondi; a volte (mentre riparto) serve circa un minuto. '
         'Il prezzo e\' quello del momento in cui leggo il comando.')
@@ -125,7 +126,11 @@ def buy(args, s, p, bot):
     elif len(todo) == 1:  # una sola moneta: solo la sua quota (capitale libero diviso i posti ancora vuoti)
         each = bot.auto_amount(s, p)
     else:
-        each = s['capital'] / len(todo)
+        each = extra.usable(s, p, bot) / len(todo)
+    if not amount and each < 1 and s['capital'] >= 1:
+        return out + [f'Non compro: i {s["capital"]:.2f} EUR liberi sono la riserva '
+                      f'({p.get("riserva", 0) * 100:g}% del capitale). Puoi scrivere la cifra (es. /compra ZEC 20), '
+                      f'oppure cambiare la riserva con /imposta riserva 10.']
     if each * len(todo) > s['capital'] + 0.01:
         return out + [f'Non bastano i soldi: liberi {s["capital"]:.2f} EUR, servirebbero {each * len(todo):.2f}.']
     if each < 1:
@@ -195,6 +200,8 @@ def handle(text, s, p, bot):
         if not args and s['positions']:
             return [extra.cmd_aggiungi(args, s, p, bot)], extra.add_keyboard(s)
         return [extra.cmd_aggiungi(args, s, p, bot)], menu
+    if cmd == '/bilancio':
+        return [extra.cmd_bilancio(s, p, bot)], menu
     if cmd == '/deposita':
         return [extra.cmd_deposita(args, s, bot)], menu
     if cmd == '/monete':

@@ -28,12 +28,16 @@ def apply_settings(s, p):
 
 def cmd_imposta(args, s, p):
     tr = p.get('trailing_stop', 0)
+    pm = p.get('perdita_max_giorno', 0)
     current = (f'Impostazioni attuali:\n'
                f'take profit {p["take_profit"] * 100:g}% | stop loss {p["stop_loss"] * 100:g}% '
                f'(sul capitale, leva {p["leverage"]}x)\n'
                f'trailing stop: {f"{tr * 100:g}% sotto il massimo raggiunto" if tr else "spento"}\n'
-               f'avviso movimento forte: {p["movimento_forte"] * 100:g}% in un\'ora\n\n'
+               f'avviso movimento forte: {p["movimento_forte"] * 100:g}% in un\'ora\n'
+               f'riserva sempre libera: {p.get("riserva", 0) * 100:g}% del capitale\n'
+               f'limite di perdita in un giorno: {f"{pm * 100:g}%" if pm else "spento"}\n\n'
                f'Per cambiarle: /imposta take 10, /imposta stop 5, /imposta movimento 3\n'
+               f'Riserva: /imposta riserva 20   Limite perdita: /imposta perdita 10 (0 = spento)\n'
                f'Trailing stop: /imposta trailing 3 (lo stop sale insieme al prezzo), /imposta trailing 0 per spegnerlo')
     if len(args) != 2 or args[0].lower() not in SETTINGS:
         return current
@@ -262,6 +266,12 @@ def every_check(s, p, bot):
             pass
     check_alerts(s, prices, bot)
     check_moves(s, p, prices, bot)
+    daily_loss_guard(s, p, bot)
+    token_reminder(s, bot)
+    try:
+        shadow_step(s, p, prices, bot)
+    except Exception as exc:
+        bot.log(f'Portafogli ombra non aggiornati ({type(exc).__name__}: {exc}).')
     daily_summary(s, p, bot)
     weekly_report(s, p, bot)
     morning_news(s, p, bot)
@@ -271,8 +281,8 @@ def every_check(s, p, bot):
 
 def main_keyboard():
     return {'keyboard': [['/stato', '/storico', '/grafico'], ['/compra', '/vendi', '/aggiungi'],
-                         ['/perche', '/prezzo', '/mercato'], ['/avvisi', '/backtest', '/pagella'],
-                         ['/esporta', '/imposta', '/monete'], ['/pausa', '/riprendi', '/aiuto']],
+                         ['/perche', '/prezzo', '/mercato'], ['/bilancio', '/avvisi', '/backtest'], ['/pagella',
+                         '/esporta', '/imposta'], ['/monete', '/pausa', '/riprendi'], ['/aiuto']],
             'resize_keyboard': True, 'is_persistent': True}
 
 
@@ -526,6 +536,9 @@ def weekly_report(s, p, bot):
         best = max(closed, key=lambda t: t['pnl'])
         worst = min(closed, key=lambda t: t['pnl'])
         lines.append(f'Migliore: {best["asset"]} {best["pnl"]:+.2f} | peggiore: {worst["asset"]} {worst["pnl"]:+.2f}')
+    for key, x in s.get('ombre', {}).items():
+        e = bot.equity(x, shadow_params(p, key))
+        lines.append(f'{SHADOWS[key][0]}: {e:.2f} EUR ({(e / x["start_capital"] - 1) * 100:+.1f}% dall\'inizio)')
     card = previsioni.scorecard([f for f in s.get('previsioni', []) if f['t'] >= t0 - 86400])
     if card:
         lines.append(f'Previsioni della settimana: tendenza giusta {card["trend"] * 100:.0f}% su {card["n"]}')
@@ -652,3 +665,172 @@ def cmd_aggiungi(args, s, p, bot):
 def add_keyboard(s):
     rows = [[f'/aggiungi {x["asset"]} 10', f'/aggiungi {x["asset"]} 50'] for x in s['positions']]
     return {'keyboard': rows + [['/aggiungi tutte 10', '/aggiungi tutte 50'], ['/menu']], 'resize_keyboard': True}
+
+
+# =====================================================================
+# Terza serie: riserva, limite di perdita giornaliero, promemoria token,
+# portafogli "ombra" (solo bot / senza leva), bilancio
+# =====================================================================
+
+SETTINGS['riserva'] = ('riserva', 0, 90, '%')
+SETTINGS['perdita'] = ('perdita_max_giorno', 0, 90, '%')
+DEFAULTS['riserva'] = 0.20
+DEFAULTS['perdita_max_giorno'] = 0.10
+
+
+def usable(s, p, bot):
+    """Capitale libero che si puo' usare: quello libero meno la riserva (una % del capitale totale)."""
+    return max(0.0, s['capital'] - p.get('riserva', 0) * bot.equity(s, p))
+
+
+# ---------- limite di perdita giornaliero ----------
+
+def daily_loss_guard(s, p, bot):
+    today = f'{datetime.now():%Y-%m-%d}'
+    eq = bot.equity(s, p)
+    day = s.get('giorno')
+    if not day or day.get('data') != today:
+        s['giorno'] = day = {'data': today, 'eq': round(eq, 4)}
+    limit = p.get('perdita_max_giorno', 0)
+    if not limit or day.get('scattato'):
+        return
+    loss = 1 - eq / day['eq'] if day['eq'] else 0
+    if loss >= limit:
+        day['scattato'] = True
+        was_paused = s.get('pausa')
+        s['pausa'] = True
+        bot.notify(f'[SIMULAZIONE] LIMITE DI PERDITA: oggi il capitale e\' sceso del {loss * 100:.1f}% '
+                   f'({day["eq"]:.2f} -> {eq:.2f} EUR), oltre il limite del {limit * 100:g}%.\n'
+                   + ('' if was_paused else 'Ho messo il bot in PAUSA: non compra piu\' da solo. ')
+                   + 'Le posizioni aperte restano, con i loro stop loss e take profit.\n'
+                   'Per ripartire: /riprendi   Per cambiare il limite: /imposta perdita 15 (0 = spento)')
+        bot.log(f'Limite di perdita giornaliero scattato: -{loss * 100:.1f}%')
+
+
+# ---------- promemoria token ----------
+
+TOKEN_REMINDER = '2026-12-28'
+
+
+def token_reminder(s, bot):
+    if f'{datetime.now():%Y-%m-%d}' >= TOKEN_REMINDER and not s.get('promemoria_token'):
+        s['promemoria_token'] = True
+        bot.notify('PROMEMORIA: il 30 dicembre scade il token di GitHub che usa cron-job.org per avviare il bot.\n'
+                   '1) Apri github.com/settings/personal-access-tokens, clicca "cron-bot" e poi "Regenerate token".\n'
+                   '2) Copia il nuovo token.\n'
+                   '3) Su cron-job.org: MODIFICA il cronjob, scheda AVANZATE, Header "Authorization": '
+                   'scrivi "Bearer " e il nuovo token. Salva.\n'
+                   'Senza questo, dal 30 dicembre il bot si ferma.')
+        bot.log('Promemoria token inviato.')
+
+
+# ---------- portafogli ombra ----------
+
+SHADOWS = {
+    'solo_bot': ('Solo bot (leva 3x)', {}),
+    'senza_leva': ('Solo bot senza leva', {'leverage': 1}),
+}
+
+
+def shadow_params(p, key):
+    q = dict(p)
+    q.update(SHADOWS[key][1])
+    q['trailing_stop'] = p.get('trailing_stop', 0)
+    return q
+
+
+def ensure_shadows(s, p):
+    sh = s.setdefault('ombre', {})
+    t = int(datetime.now().timestamp())
+    for key in SHADOWS:
+        if key not in sh:
+            start = s['start_capital']
+            sh[key] = {'start': t, 'capital': start, 'start_capital': start, 'positions': [], 'trades': [],
+                       'last_seen': {a: c['t'] for a, c in s.get('checks', {}).items()}, 'equity': []}
+    return sh
+
+
+def shadow_step(s, p, prices, bot):
+    """I portafogli ombra seguono SOLO i segnali automatici, con le stesse soglie (e la loro leva). Niente messaggi."""
+    from strategy import exit_prices
+    t = int(datetime.now().timestamp())
+    for key, sh in ensure_shadows(s, p).items():
+        q = shadow_params(p, key)
+        for pos in list(sh['positions']):
+            price = prices.get(pos['asset']) or kraken.last_price(pos['asset'])
+            pos['last_price'] = price
+            pos['max_price'] = max(pos.get('max_price', pos['entry']), price)
+            tp, sl = exit_prices(pos['entry'], q)
+            stop = stop_level(pos, q)
+            why = ('take profit' if price >= tp else
+                   'trailing stop' if price <= stop and stop > sl else 'stop loss' if price <= stop else None)
+            if why:
+                bot.close_position(sh, q, pos, price, f'{why} [ombra {key}]')
+        for a, c in s.get('checks', {}).items():
+            fresh = c['t'] > sh['last_seen'].get(a, 0)
+            sh['last_seen'][a] = c['t']
+            if not (fresh and c.get('ok')) or any(x['asset'] == a for x in sh['positions']):
+                continue
+            free_slots = q.get('max_positions', 1) - len(sh['positions'])
+            amount = max(0.0, sh['capital'] - q.get('riserva', 0) * bot.equity(sh, q)) / free_slots if free_slots > 0 else 0
+            if amount >= 1:
+                bot.open_position(sh, q, a, prices.get(a) or kraken.last_price(a), amount)
+        sh['equity'].append([t, round(bot.equity(sh, q), 4)])
+        sh['equity'] = sh['equity'][-3000:]
+
+
+# ---------- bilancio ----------
+
+def trade_stats(trades):
+    n = len(trades)
+    if not n:
+        return None
+    wins = [t['pnl'] for t in trades if t['pnl'] > 0]
+    losses = [t['pnl'] for t in trades if t['pnl'] <= 0]
+    return dict(n=n, total=sum(t['pnl'] for t in trades), win_rate=len(wins) / n,
+                avg_win=sum(wins) / len(wins) if wins else 0, avg_loss=sum(losses) / len(losses) if losses else 0,
+                pf=(sum(wins) / -sum(losses)) if losses and sum(losses) < 0 else None)
+
+
+def max_drawdown(values):
+    peak, dd = None, 0.0
+    for v in values:
+        peak = v if peak is None else max(peak, v)
+        if peak:
+            dd = max(dd, 1 - v / peak)
+    return dd
+
+
+def stats_lines(title, trades):
+    st = trade_stats(trades)
+    if not st:
+        return [f'{title}: nessuna operazione chiusa.']
+    pf = f', fattore di profitto {st["pf"]:.2f}' if st['pf'] is not None else ''
+    return [f'{title}: {st["n"]} operazioni, {st["total"]:+.2f} EUR, vincenti {st["win_rate"] * 100:.0f}%',
+            f'   guadagno medio {st["avg_win"]:+.2f}, perdita media {st["avg_loss"]:+.2f}{pf}']
+
+
+def cmd_bilancio(s, p, bot):
+    eq = bot.equity(s, p)
+    start = s['start_capital']
+    btc = s['equity'][-1][2] if s['equity'] else start
+    days = (int(datetime.now().timestamp()) - s['start']) / 86400
+    lines = [f'BILANCIO ({days:.1f} giorni, soldi virtuali)', '',
+             f'Il tuo portafoglio: {eq:.2f} EUR ({(eq / start - 1) * 100:+.1f}%)',
+             f'Se avessi tenuto Bitcoin: {btc:.2f} EUR ({(btc / start - 1) * 100:+.1f}%)',
+             f'Calo massimo dal punto piu\' alto: {max_drawdown([x[1] for x in s["equity"]]) * 100:.1f}%', '']
+    lines += stats_lines('Operazioni tue', [t for t in s['trades'] if t.get('manual')])
+    lines += stats_lines('Operazioni del bot', [t for t in s['trades'] if not t.get('manual')])
+    sh = s.get('ombre', {})
+    if sh:
+        lines += ['', 'PORTAFOGLI OMBRA (seguono solo i segnali del bot, partiti con '
+                      f'{next(iter(sh.values()))["start_capital"]:.0f} EUR il '
+                      f'{datetime.fromtimestamp(next(iter(sh.values()))["start"]):%d/%m}):']
+        for key, x in sh.items():
+            q = shadow_params(p, key)
+            e = bot.equity(x, q)
+            lines.append(f'{SHADOWS[key][0]}: {e:.2f} EUR ({(e / x["start_capital"] - 1) * 100:+.1f}%), '
+                         f'{len(x["trades"])} operazioni, aperte {len(x["positions"])}')
+    lines += ['', 'Come leggerlo: "vincenti" da solo non basta, conta se i guadagni medi superano le perdite medie '
+                  '(fattore di profitto sopra 1). Servono almeno 20-30 operazioni per farsi un\'idea.']
+    return '\n'.join(lines)

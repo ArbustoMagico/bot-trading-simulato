@@ -204,9 +204,9 @@ def check_exits(s, p):
 
 
 def auto_amount(s, p):
-    """Il bot divide il capitale libero tra i posti ancora vuoti (max_positions)."""
+    """Il bot divide il capitale libero (meno la riserva) tra i posti ancora vuoti (max_positions)."""
     free_slots = p.get('max_positions', 1) - len(s['positions'])
-    return s['capital'] / free_slots if free_slots > 0 else 0
+    return extra.usable(s, p, sys.modules[__name__]) / free_slots if free_slots > 0 else 0
 
 
 def check_entries(s, p):

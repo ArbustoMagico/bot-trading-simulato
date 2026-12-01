@@ -236,6 +236,8 @@ background:var(--fg);border:3px solid var(--card)}
 .fc{display:grid;grid-template-columns:56px 1fr auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
 .fc:last-of-type{border-bottom:0}.fc-coin{font-weight:650}
 .fc-trend small{color:var(--muted)}.fc-range{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px}
+.cmp{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.cmp:last-of-type{border-bottom:0}.cmp b{font-variant-numeric:tabular-nums}
 .trades{list-style:none;margin:0;padding:0}
 .trades li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
 .trades li:last-child{border-bottom:0}
@@ -245,6 +247,32 @@ dl.settings dt{color:var(--muted)}dl.settings dd{margin:0;font-weight:600;text-a
 footer{margin-top:24px;font-size:12px;color:var(--muted);text-align:center}
 @media (max-width:420px){.hero-value{font-size:34px}.stats{grid-template-columns:repeat(3,1fr)}.stat{padding:7px 8px}}
 """
+
+
+def comparison(s, p, bot, extra):
+    sh = s.get('ombre', {})
+    if not sh:
+        return ''
+    first = next(iter(sh.values()))
+    t0 = first['start']
+    eq_pts = [x for x in s['equity'] if x[0] >= t0]
+    rows = []
+    if eq_pts:
+        mine0, btc0 = eq_pts[0][1], eq_pts[0][2]
+        mine = bot.equity(s, p)
+        rows.append(('Il tuo portafoglio', (mine / mine0 - 1) * 100 if mine0 else 0, 'le tue scelte + il bot'))
+        rows.append(('Tenere Bitcoin', (eq_pts[-1][2] / btc0 - 1) * 100 if btc0 else 0, 'compri e non tocchi'))
+    for key, x in sh.items():
+        e = bot.equity(x, extra.shadow_params(p, key))
+        rows.append((extra.SHADOWS[key][0], (e / x['start_capital'] - 1) * 100,
+                     f'{len(x["trades"])} operazioni, {len(x["positions"])} aperte'))
+    best = max(r[1] for r in rows)
+    items = ''.join(
+        f'<div class="cmp"><div><b>{esc(n)}</b><div class="small muted">{esc(d)}</div></div>'
+        f'<b class="{cls(v)}">{signed(v, 1)}%{" ★" if v == best and len(rows) > 1 else ""}</b></div>' for n, v, d in rows)
+    return (f'<section><h2>Confronto</h2><div class="card">{items}'
+            f'<p class="small muted" style="margin:8px 0 0">Dal {fmt_t(t0)}. I portafogli ombra seguono solo i segnali '
+            f'automatici del bot, con le stesse soglie: servono a capire se la strategia funziona da sola.</p></div></section>')
 
 
 def live_js(s, p, assets, extra):
@@ -354,6 +382,8 @@ def render(s, p, bot, extra):
 <section><h2>Monete</h2><div class="coins">{cards}</div>
 <p class="small muted">Mini-grafico: ultime 48 ore. Barra: dove si trova il prezzo tra stop loss e take profit
 (il trattino è il prezzo d'acquisto). Pallini verdi: condizioni d'acquisto vere (ne servono {p['min_conditions']}).</p></section>
+
+{comparison(s, p, bot, extra)}
 
 <section><h2>Previsioni a 24 ore</h2><div class="card">{forecasts(s)}</div></section>
 
