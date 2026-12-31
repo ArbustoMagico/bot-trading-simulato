@@ -800,16 +800,6 @@
  ],
  "equity": [
   [
-   1798095565,
-   309.9687,
-   410.7591
-  ],
-  [
-   1798095696,
-   309.9687,
-   410.9537
-  ],
-  [
    1798095790,
    310.0751,
    411.2719
@@ -25798,37 +25788,39 @@
    1798714161,
    298.5239,
    443.4725
+  ],
+  [
+   1798740983,
+   294.7285,
+   429.4337
+  ],
+  [
+   1798741113,
+   294.7285,
+   429.8377
   ]
  ],
  "last_seen": {
   "SOL": 1796054400,
   "ETH": 1796054400,
   "BTC": 1796054400,
-  "ZEC": 1798707600,
-  "NEAR": 1798707600,
-  "SUI": 1798707600,
-  "DOT": 1798707600,
-  "HYPE": 1798707600
+  "ZEC": 1798736400,
+  "NEAR": 1798736400,
+  "SUI": 1798736400,
+  "DOT": 1798736400,
+  "HYPE": 1798736400
  },
  "checks": {
   "ZEC": {
    "ok": false,
-   "rsi": 73.46352867975575,
+   "rsi": 56.05958584638402,
    "rsi_ok": false,
    "cross_ok": false,
    "vol_ok": false,
-   "vol_ratio": 0.6101572680142906,
-   "t": 1798707600,
-   "price": 989.0,
+   "vol_ratio": 0.24235966007631796,
+   "t": 1798736400,
+   "price": 964.794,
    "spark": [
-    763.0,
-    760.973,
-    769.6,
-    769.18,
-    787.925,
-    797.449,
-    812.018,
-    810.49,
     803.584,
     793.355,
     804.83,
@@ -25868,27 +25860,27 @@
     978.32,
     995.742,
     984.66,
-    989.0
+    989.0,
+    992.439,
+    994.711,
+    997.152,
+    1004.605,
+    976.877,
+    971.81,
+    961.614,
+    964.794
    ]
   },
   "NEAR": {
    "ok": false,
-   "rsi": 72.29302931585644,
+   "rsi": 47.56409259170587,
    "rsi_ok": false,
    "cross_ok": false,
    "vol_ok": false,
-   "vol_ratio": 0.5701092352848551,
-   "t": 1798707600,
-   "price": 2.4832,
+   "vol_ratio": 0.7448694657854905,
+   "t": 1798736400,
+   "price": 2.3993,
    "spark": [
-    2.0757,
-    2.086,
-    2.1,
-    2.0825,
-    2.0924,
-    2.0991,
-    2.1244,
-    2.1376,
     2.1372,
     2.1297,
     2.1274,
@@ -25928,27 +25920,27 @@
     2.4738,
     2.4835,
     2.4891,
-    2.4832
+    2.4832,
+    2.5,
+    2.508,
+    2.5435,
+    2.5055,
+    2.4627,
+    2.4176,
+    2.3729,
+    2.3993
    ]
   },
   "SUI": {
    "ok": false,
-   "rsi": 52.17758145333868,
+   "rsi": 37.748798875767484,
    "rsi_ok": false,
    "cross_ok": false,
-   "vol_ok": true,
-   "vol_ratio": 1.2524665782957307,
-   "t": 1798707600,
-   "price": 0.5305,
+   "vol_ok": false,
+   "vol_ratio": 0.5758265010373207,
+   "t": 1798736400,
+   "price": 0.5133,
    "spark": [
-    0.5173,
-    0.519,
-    0.5194,
-    0.5164,
-    0.5175,
-    0.5168,
-    0.5182,
-    0.5168,
     0.5143,
     0.5138,
     0.5123,
@@ -25988,27 +25980,27 @@
     0.5388,
     0.5396,
     0.5345,
-    0.5305
+    0.5305,
+    0.53,
+    0.536,
+    0.5412,
+    0.5403,
+    0.5313,
+    0.5169,
+    0.5123,
+    0.5133
    ]
   },
   "DOT": {
    "ok": false,
-   "rsi": 62.44736110931899,
+   "rsi": 33.57794656166939,
    "rsi_ok": false,
    "cross_ok": false,
    "vol_ok": false,
-   "vol_ratio": 0.7033387105268388,
-   "t": 1798707600,
-   "price": 0.5161,
+   "vol_ratio": 0.5245535345327687,
+   "t": 1798736400,
+   "price": 0.4937,
    "spark": [
-    0.4816,
-    0.4831,
-    0.4843,
-    0.482,
-    0.4862,
-    0.484,
-    0.4884,
-    0.4873,
     0.486,
     0.4852,
     0.4846,
@@ -26048,27 +26040,27 @@
     0.5162,
     0.5175,
     0.5176,
-    0.5161
+    0.5161,
+    0.5142,
+    0.5172,
+    0.5176,
+    0.5161,
+    0.5057,
+    0.498,
+    0.4933,
+    0.4937
    ]
   },
   "HYPE": {
    "ok": false,
-   "rsi": 70.75461964997677,
+   "rsi": 60.8879828037469,
    "rsi_ok": false,
    "cross_ok": false,
    "vol_ok": false,
-   "vol_ratio": 0.26545254946569496,
-   "t": 1798707600,
-   "price": 65.64,
+   "vol_ratio": 1.1473194421924873,
+   "t": 1798736400,
+   "price": 66.09,
    "spark": [
-    63.68,
-    62.99,
-    63.13,
-    63.32,
-    63.49,
-    63.65,
-    64.05,
-    61.0,
     60.41,
     60.63,
     60.7,
@@ -26108,171 +26100,19 @@
     66.19,
     66.06,
     65.47,
-    65.64
+    65.64,
+    66.9,
+    67.3,
+    67.54,
+    67.13,
+    66.55,
+    66.42,
+    66.34,
+    66.09
    ]
   }
  },
  "previsioni": [
-  {
-   "asset": "ZEC",
-   "t": 1796526065,
-   "due": 1796612465,
-   "price": 750.353,
-   "sigma": 0.102228,
-   "r68": [
-    677.4366,
-    831.117811
-   ],
-   "r95": [
-    614.11198,
-    916.819152
-   ],
-   "trend": "laterale",
-   "score": -0.032,
-   "parts": {
-    "medie": -0.3,
-    "slancio": -0.07,
-    "rsi": -0.19,
-    "macd": 0.44
-   },
-   "result": {
-    "actual": 744.793,
-    "move": -0.74,
-    "real": "laterale",
-    "in68": true,
-    "in95": true,
-    "trend_ok": true
-   },
-   "reported": true
-  },
-  {
-   "asset": "NEAR",
-   "t": 1796526065,
-   "due": 1796612465,
-   "price": 2.5867,
-   "sigma": 0.096099,
-   "r68": [
-    2.349692,
-    2.847614
-   ],
-   "r95": [
-    2.142621,
-    3.122819
-   ],
-   "trend": "laterale",
-   "score": 0.099,
-   "parts": {
-    "medie": -0.83,
-    "slancio": 0.3,
-    "rsi": -0.07,
-    "macd": 1.0
-   },
-   "result": {
-    "actual": 2.6344,
-    "move": 1.83,
-    "real": "laterale",
-    "in68": true,
-    "in95": true,
-    "trend_ok": true
-   },
-   "reported": true
-  },
-  {
-   "asset": "SUI",
-   "t": 1796526065,
-   "due": 1796612465,
-   "price": 0.5245,
-   "sigma": 0.068885,
-   "r68": [
-    0.489586,
-    0.561904
-   ],
-   "r95": [
-    0.458257,
-    0.600319
-   ],
-   "trend": "laterale",
-   "score": 0.145,
-   "parts": {
-    "medie": -0.97,
-    "slancio": 0.51,
-    "rsi": 0.04,
-    "macd": 1.0
-   },
-   "result": {
-    "actual": 0.5511,
-    "move": 4.95,
-    "real": "rialzo",
-    "in68": true,
-    "in95": true,
-    "trend_ok": false
-   },
-   "reported": true
-  },
-  {
-   "asset": "DOT",
-   "t": 1796526065,
-   "due": 1796612465,
-   "price": 0.4717,
-   "sigma": 0.076746,
-   "r68": [
-    0.436853,
-    0.509326
-   ],
-   "r95": [
-    0.405825,
-    0.548268
-   ],
-   "trend": "laterale",
-   "score": 0.03,
-   "parts": {
-    "medie": -1.0,
-    "slancio": 0.19,
-    "rsi": -0.08,
-    "macd": 1.0
-   },
-   "result": {
-    "actual": 0.4858,
-    "move": 2.95,
-    "real": "rialzo",
-    "in68": true,
-    "in95": true,
-    "trend_ok": false
-   },
-   "reported": true
-  },
-  {
-   "asset": "HYPE",
-   "t": 1796526065,
-   "due": 1796612465,
-   "price": 55.88,
-   "sigma": 0.072555,
-   "r68": [
-    51.9692,
-    60.085097
-   ],
-   "r95": [
-    48.472573,
-    64.419406
-   ],
-   "trend": "rialzo",
-   "score": 0.251,
-   "parts": {
-    "medie": -0.5,
-    "slancio": 0.52,
-    "rsi": 0.22,
-    "macd": 0.77
-   },
-   "result": {
-    "actual": 57.74,
-    "move": 3.27,
-    "real": "rialzo",
-    "in68": true,
-    "in95": true,
-    "trend_ok": true
-   },
-   "reported": true
-  },
   {
    "asset": "ZEC",
    "t": 1796533207,
@@ -72855,7 +72695,15 @@
     "rsi": 0.89,
     "macd": 1.0
    },
-   "result": null
+   "result": {
+    "actual": 991.434,
+    "move": 10.45,
+    "real": "rialzo",
+    "in68": false,
+    "in95": true,
+    "trend_ok": true
+   },
+   "reported": true
   },
   {
    "asset": "NEAR",
@@ -72879,7 +72727,15 @@
     "rsi": 0.83,
     "macd": 1.0
    },
-   "result": null
+   "result": {
+    "actual": 2.4973,
+    "move": 8.79,
+    "real": "rialzo",
+    "in68": false,
+    "in95": false,
+    "trend_ok": true
+   },
+   "reported": true
   },
   {
    "asset": "SUI",
@@ -72903,7 +72759,15 @@
     "rsi": 0.49,
     "macd": 0.95
    },
-   "result": null
+   "result": {
+    "actual": 0.5299,
+    "move": 0.23,
+    "real": "laterale",
+    "in68": true,
+    "in95": true,
+    "trend_ok": false
+   },
+   "reported": true
   },
   {
    "asset": "DOT",
@@ -72927,7 +72791,15 @@
     "rsi": 1.0,
     "macd": 1.0
    },
-   "result": null
+   "result": {
+    "actual": 0.5139,
+    "move": 0.33,
+    "real": "laterale",
+    "in68": true,
+    "in95": true,
+    "trend_ok": false
+   },
+   "reported": true
   },
   {
    "asset": "HYPE",
@@ -72951,7 +72823,15 @@
     "rsi": -0.35,
     "macd": 0.35
    },
-   "result": null
+   "result": {
+    "actual": 66.88,
+    "move": 8.88,
+    "real": "rialzo",
+    "in68": false,
+    "in95": false,
+    "trend_ok": false
+   },
+   "reported": true
   },
   {
    "asset": "ZEC",
@@ -72975,7 +72855,15 @@
     "rsi": 0.92,
     "macd": 0.8
    },
-   "result": null
+   "result": {
+    "actual": 997.908,
+    "move": 10.47,
+    "real": "rialzo",
+    "in68": false,
+    "in95": true,
+    "trend_ok": true
+   },
+   "reported": true
   },
   {
    "asset": "NEAR",
@@ -72999,7 +72887,15 @@
     "rsi": 0.96,
     "macd": 1.0
    },
-   "result": null
+   "result": {
+    "actual": 2.542,
+    "move": 9.22,
+    "real": "rialzo",
+    "in68": false,
+    "in95": false,
+    "trend_ok": true
+   },
+   "reported": true
   },
   {
    "asset": "SUI",
@@ -73023,7 +72919,15 @@
     "rsi": 0.54,
     "macd": 0.96
    },
-   "result": null
+   "result": {
+    "actual": 0.5417,
+    "move": 2.16,
+    "real": "rialzo",
+    "in68": true,
+    "in95": true,
+    "trend_ok": true
+   },
+   "reported": true
   },
   {
    "asset": "DOT",
@@ -73047,7 +72951,15 @@
     "rsi": 0.88,
     "macd": 1.0
    },
-   "result": null
+   "result": {
+    "actual": 0.5185,
+    "move": 1.69,
+    "real": "rialzo",
+    "in68": true,
+    "in95": true,
+    "trend_ok": true
+   },
+   "reported": true
   },
   {
    "asset": "HYPE",
@@ -73071,7 +72983,15 @@
     "rsi": -0.18,
     "macd": 0.52
    },
-   "result": null
+   "result": {
+    "actual": 67.51,
+    "move": 9.26,
+    "real": "rialzo",
+    "in68": false,
+    "in95": false,
+    "trend_ok": false
+   },
+   "reported": true
   },
   {
    "asset": "ZEC",
@@ -73095,7 +73015,15 @@
     "rsi": 0.94,
     "macd": 0.52
    },
-   "result": null
+   "result": {
+    "actual": 975.221,
+    "move": 7.69,
+    "real": "rialzo",
+    "in68": false,
+    "in95": true,
+    "trend_ok": true
+   },
+   "reported": true
   },
   {
    "asset": "NEAR",
@@ -73119,7 +73047,15 @@
     "rsi": 0.96,
     "macd": 1.0
    },
-   "result": null
+   "result": {
+    "actual": 2.4663,
+    "move": 5.87,
+    "real": "rialzo",
+    "in68": false,
+    "in95": true,
+    "trend_ok": true
+   },
+   "reported": true
   },
   {
    "asset": "SUI",
@@ -73143,7 +73079,15 @@
     "rsi": 0.46,
     "macd": 0.79
    },
-   "result": null
+   "result": {
+    "actual": 0.5315,
+    "move": 0.66,
+    "real": "laterale",
+    "in68": true,
+    "in95": true,
+    "trend_ok": false
+   },
+   "reported": true
   },
   {
    "asset": "DOT",
@@ -73167,7 +73111,15 @@
     "rsi": 0.7,
     "macd": 0.79
    },
-   "result": null
+   "result": {
+    "actual": 0.5064,
+    "move": -0.24,
+    "real": "laterale",
+    "in68": true,
+    "in95": true,
+    "trend_ok": false
+   },
+   "reported": true
   },
   {
    "asset": "HYPE",
@@ -73191,7 +73143,15 @@
     "rsi": -0.01,
     "macd": 0.83
    },
-   "result": null
+   "result": {
+    "actual": 66.64,
+    "move": 7.73,
+    "real": "rialzo",
+    "in68": false,
+    "in95": false,
+    "trend_ok": false
+   },
+   "reported": true
   },
   {
    "asset": "ZEC",
@@ -73215,7 +73175,15 @@
     "rsi": 0.68,
     "macd": -0.06
    },
-   "result": null
+   "result": {
+    "actual": 961.805,
+    "move": 7.55,
+    "real": "rialzo",
+    "in68": false,
+    "in95": true,
+    "trend_ok": true
+   },
+   "reported": true
   },
   {
    "asset": "NEAR",
@@ -73239,7 +73207,15 @@
     "rsi": 0.71,
     "macd": 0.77
    },
-   "result": null
+   "result": {
+    "actual": 2.3708,
+    "move": 2.88,
+    "real": "rialzo",
+    "in68": true,
+    "in95": true,
+    "trend_ok": true
+   },
+   "reported": true
   },
   {
    "asset": "SUI",
@@ -73263,7 +73239,15 @@
     "rsi": -0.24,
     "macd": -0.08
    },
-   "result": null
+   "result": {
+    "actual": 0.5129,
+    "move": -1.05,
+    "real": "ribasso",
+    "in68": true,
+    "in95": true,
+    "trend_ok": false
+   },
+   "reported": true
   },
   {
    "asset": "DOT",
@@ -73287,7 +73271,15 @@
     "rsi": 0.14,
     "macd": -0.07
    },
-   "result": null
+   "result": {
+    "actual": 0.494,
+    "move": -1.21,
+    "real": "ribasso",
+    "in68": true,
+    "in95": true,
+    "trend_ok": false
+   },
+   "reported": true
   },
   {
    "asset": "HYPE",
@@ -73311,7 +73303,15 @@
     "rsi": -0.17,
     "macd": 0.68
    },
-   "result": null
+   "result": {
+    "actual": 66.34,
+    "move": 7.89,
+    "real": "rialzo",
+    "in68": false,
+    "in95": false,
+    "trend_ok": false
+   },
+   "reported": true
   },
   {
    "asset": "ZEC",
@@ -73792,16 +73792,136 @@
     "macd": 1.0
    },
    "result": null
+  },
+  {
+   "asset": "ZEC",
+   "t": 1798740983,
+   "due": 1798827383,
+   "price": 962.447,
+   "sigma": 0.056705,
+   "r68": [
+    909.389539,
+    1018.600048
+   ],
+   "r95": [
+    861.208206,
+    1075.586857
+   ],
+   "trend": "rialzo",
+   "score": 0.311,
+   "parts": {
+    "medie": 1.0,
+    "slancio": 1.0,
+    "rsi": 0.24,
+    "macd": -1.0
+   },
+   "result": null
+  },
+  {
+   "asset": "NEAR",
+   "t": 1798740983,
+   "due": 1798827383,
+   "price": 2.3992,
+   "sigma": 0.046522,
+   "r68": [
+    2.290141,
+    2.513452
+   ],
+   "r95": [
+    2.190112,
+    2.628249
+   ],
+   "trend": "laterale",
+   "score": 0.226,
+   "parts": {
+    "medie": 1.0,
+    "slancio": 1.0,
+    "rsi": -0.1,
+    "macd": -1.0
+   },
+   "result": null
+  },
+  {
+   "asset": "SUI",
+   "t": 1798740983,
+   "due": 1798827383,
+   "price": 0.5187,
+   "sigma": 0.032753,
+   "r68": [
+    0.501986,
+    0.53597
+   ],
+   "r95": [
+    0.486448,
+    0.55309
+   ],
+   "trend": "ribasso",
+   "score": -0.34,
+   "parts": {
+    "medie": 0.21,
+    "slancio": -0.08,
+    "rsi": -0.49,
+    "macd": -1.0
+   },
+   "result": null
+  },
+  {
+   "asset": "DOT",
+   "t": 1798740983,
+   "due": 1798827383,
+   "price": 0.4977,
+   "sigma": 0.033774,
+   "r68": [
+    0.481171,
+    0.514796
+   ],
+   "r95": [
+    0.465821,
+    0.531761
+   ],
+   "trend": "ribasso",
+   "score": -0.331,
+   "parts": {
+    "medie": 0.44,
+    "slancio": -0.11,
+    "rsi": -0.66,
+    "macd": -1.0
+   },
+   "result": null
+  },
+  {
+   "asset": "HYPE",
+   "t": 1798740983,
+   "due": 1798827383,
+   "price": 66.05,
+   "sigma": 0.032839,
+   "r68": [
+    63.916241,
+    68.254992
+   ],
+   "r95": [
+    61.932711,
+    70.441007
+   ],
+   "trend": "rialzo",
+   "score": 0.513,
+   "parts": {
+    "medie": 1.0,
+    "slancio": 1.0,
+    "rsi": 0.44,
+    "macd": -0.38
+   },
+   "result": null
   }
  ],
- "slot_previsioni": "2026-12-31 10",
+ "slot_previsioni": "2026-12-31 18",
  "tg_offset": 704565633,
  "positions": [
   {
    "asset": "SUI",
    "t": 1797894090,
    "entry": 0.527,
-   "last_price": 0.5319,
+   "last_price": 0.5187,
    "margin": 50.51,
    "manual": false,
    "max_price": 0.5649
@@ -73811,52 +73931,52 @@
  "storia_prezzi": {
   "ZEC": [
    [
-    1798714031,
-    995.204
+    1798740983,
+    962.986
    ],
    [
-    1798714161,
-    995.204
+    1798741113,
+    962.447
    ]
   ],
   "NEAR": [
    [
-    1798714031,
-    2.5025
+    1798740983,
+    2.3948
    ],
    [
-    1798714161,
-    2.5019
+    1798741113,
+    2.3997
    ]
   ],
   "SUI": [
    [
-    1798714031,
-    0.5314
+    1798740983,
+    0.5187
    ],
    [
-    1798714161,
-    0.5319
+    1798741113,
+    0.5187
    ]
   ],
   "DOT": [
    [
-    1798714031,
-    0.5172
+    1798740983,
+    0.4977
    ],
    [
-    1798714161,
-    0.5165
+    1798741113,
+    0.4971
    ]
   ],
   "HYPE": [
    [
-    1798714031,
-    66.58
+    1798740983,
+    66.05
    ],
    [
-    1798714161,
-    66.78
+    1798741113,
+    66.06
    ]
   ]
  },
@@ -73897,7 +74017,7 @@
      "asset": "SUI",
      "t": 1797894091,
      "entry": 0.527,
-     "last_price": 0.5319,
+     "last_price": 0.5187,
      "margin": 83.33,
      "manual": false,
      "max_price": 0.5649
@@ -73997,21 +74117,13 @@
     }
    ],
    "last_seen": {
-    "ZEC": 1798707600,
-    "NEAR": 1798707600,
-    "SUI": 1798707600,
-    "DOT": 1798707600,
-    "HYPE": 1798707600
+    "ZEC": 1798736400,
+    "NEAR": 1798736400,
+    "SUI": 1798736400,
+    "DOT": 1798736400,
+    "HYPE": 1798736400
    },
    "equity": [
-    [
-     1798321350,
-     509.6991
-    ],
-    [
-     1798321475,
-     509.6991
-    ],
     [
      1798321572,
      509.6991
@@ -86003,6 +86115,14 @@
     [
      1798714161,
      491.6986
+    ],
+    [
+     1798740983,
+     485.437
+    ],
+    [
+     1798741113,
+     485.437
     ]
    ]
   },
@@ -86015,7 +86135,7 @@
      "asset": "DOT",
      "t": 1796461311,
      "entry": 0.4671,
-     "last_price": 0.5165,
+     "last_price": 0.4971,
      "margin": 80.08,
      "manual": false,
      "max_price": 0.5652
@@ -86024,7 +86144,7 @@
      "asset": "NEAR",
      "t": 1797328873,
      "entry": 2.1398,
-     "last_price": 2.5019,
+     "last_price": 2.3997,
      "margin": 74.45,
      "manual": false,
      "max_price": 2.5025
@@ -86033,7 +86153,7 @@
      "asset": "SUI",
      "t": 1797447638,
      "entry": 0.4936,
-     "last_price": 0.5319,
+     "last_price": 0.5187,
      "margin": 74.77,
      "manual": false,
      "max_price": 0.5849
@@ -86068,21 +86188,13 @@
     }
    ],
    "last_seen": {
-    "ZEC": 1798707600,
-    "NEAR": 1798707600,
-    "SUI": 1798707600,
-    "DOT": 1798707600,
-    "HYPE": 1798707600
+    "ZEC": 1798736400,
+    "NEAR": 1798736400,
+    "SUI": 1798736400,
+    "DOT": 1798736400,
+    "HYPE": 1798736400
    },
    "equity": [
-    [
-     1798321350,
-     482.7998
-    ],
-    [
-     1798321475,
-     482.7998
-    ],
     [
      1798321572,
      482.7998
@@ -98074,6 +98186,14 @@
     [
      1798714161,
      500.9211
+    ],
+    [
+     1798740983,
+     491.9722
+    ],
+    [
+     1798741113,
+     492.0398
     ]
    ]
   }
